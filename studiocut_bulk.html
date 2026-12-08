@@ -1,0 +1,2822 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioCut v2 — Bulk Edit & Batch MP4 Export (720×1080)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MP4 Muxer untuk membungkus frame H.264 & AAC dengan fastStart (seekable di Media Player & Alight Motion) -->
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#090b0f',
+              panel: '#10141c',
+              card: '#161b26',
+              border: '#232b3a',
+              webcam: '#06b6d4',
+              game: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    input[type="number"], input[type="text"], select {
+      user-select: text;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090b0f;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #283142;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4861;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 9999px;
+      background: #232b3a;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 2px solid #0f172a;
+      margin-top: -4.5px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].studio-slider.webcam-slider::-webkit-slider-thumb {
+      background: #06b6d4;
+      border-color: #ffffff;
+    }
+    input[type="range"].studio-slider.game-slider::-webkit-slider-thumb {
+      background: #10b981;
+      border-color: #ffffff;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Interactive Crop Boxes */
+    .crop-box {
+      position: absolute;
+      cursor: move;
+      touch-action: none;
+    }
+    .crop-box.webcam-box {
+      border: 2px solid #06b6d4;
+      background: rgba(6, 182, 212, 0.12);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.6), inset 0 0 14px rgba(6, 182, 212, 0.2);
+    }
+    .crop-box.game-box {
+      border: 2px solid #10b981;
+      background: rgba(16, 185, 129, 0.12);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.6), inset 0 0 14px rgba(16, 185, 129, 0.2);
+    }
+    .crop-handle {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #ffffff;
+      border-radius: 2px;
+      z-index: 25;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.85);
+      touch-action: none;
+    }
+    .webcam-box .crop-handle { border: 2px solid #06b6d4; }
+    .game-box .crop-handle { border: 2px solid #10b981; }
+
+    .crop-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .crop-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    .crop-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .crop-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .crop-handle.n  { top: -5px; left: 50%; transform: translateX(-50%); width: 22px; height: 9px; cursor: ns-resize; }
+    .crop-handle.s  { bottom: -5px; left: 50%; transform: translateX(-50%); width: 22px; height: 9px; cursor: ns-resize; }
+    .crop-handle.w  { left: -5px; top: 50%; transform: translateY(-50%); width: 9px; height: 22px; cursor: ew-resize; }
+    .crop-handle.e  { right: -5px; top: 50%; transform: translateY(-50%); width: 9px; height: 22px; cursor: ew-resize; }
+
+    /* Dual-Handle Timeline Track */
+    .timeline-track {
+      position: relative;
+      height: 34px;
+      background: #141923;
+      border: 1px solid #263042;
+      border-radius: 10px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .trim-selection {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: linear-gradient(90deg, rgba(6,182,212,0.18), rgba(16,185,129,0.22));
+      border-top: 2px solid #10b981;
+      border-bottom: 2px solid #10b981;
+      pointer-events: none;
+    }
+    .trim-handle {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 14px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: ew-resize;
+      z-index: 20;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+      touch-action: none;
+    }
+    .trim-handle.start {
+      background: #06b6d4;
+      transform: translateX(-50%);
+    }
+    .trim-handle.end {
+      background: #10b981;
+      transform: translateX(-50%);
+    }
+    .playhead-needle {
+      position: absolute;
+      top: -5px;
+      bottom: -5px;
+      width: 2px;
+      background: #f43f5e;
+      z-index: 22;
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
+    .playhead-needle::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 10px;
+      height: 10px;
+      background: #f43f5e;
+      border-radius: 50%;
+      box-shadow: 0 0 6px rgba(244, 63, 94, 0.8);
+    }
+
+    .canvas-backdrop {
+      background-color: #07090d;
+      background-image: radial-gradient(#1a2130 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+  </style>
+</head>
+<body class="bg-studio-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="h-14 bg-studio-panel border-b border-studio-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-bold text-sm sm:text-base tracking-tight text-white">StudioCut <span class="text-emerald-400 font-mono text-xs">v2</span></h1>
+          <span class="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">MP4 H.264 • 720×1080</span>
+          <span class="hidden md:inline-block text-[10px] font-medium px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">Bulk Edit & Batch Export</span>
+        </div>
+        <p id="fileMetaLabel" class="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-md">Upload banyak rekaman OBS Instant Replay sekaligus (.mp4 / .mkv / .webm)</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnAutoPreset" disabled class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 disabled:opacity-40 disabled:pointer-events-none transition flex items-center gap-1.5" title="Pasang ulang posisi crop otomatis OBS pada video aktif">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span class="hidden sm:inline">Auto OBS</span>
+      </button>
+
+      <button id="btnSavePreset" disabled class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-studio-card hover:bg-slate-800 text-amber-300 border border-studio-border disabled:opacity-40 disabled:pointer-events-none transition flex items-center gap-1.5" title="Simpan koordinat crop & pengaturan export ke browser">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+        </svg>
+        <span class="hidden sm:inline">Simpan Preset</span>
+      </button>
+
+      <button id="btnLoadPreset" disabled class="hidden md:flex px-2.5 py-1.5 rounded-lg text-xs font-medium bg-studio-card hover:bg-slate-800 text-slate-300 border border-studio-border disabled:opacity-40 disabled:pointer-events-none transition items-center gap-1.5">
+        <span>Muat Preset</span>
+      </button>
+
+      <label for="videoInput" class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+        <span id="uploadBtnText">Upload Replay OBS</span>
+      </label>
+      <!-- Mendukung multiple file sekaligus -->
+      <input id="videoInput" type="file" accept="video/*,.mkv" multiple class="hidden" />
+    </div>
+  </header>
+
+  <!-- Dropzone State (Tampil saat antrean video masih kosong) -->
+  <main id="dropzoneView" class="flex-1 flex items-center justify-center p-6">
+    <div id="dropzoneArea" class="w-full max-w-2xl rounded-2xl border-2 border-dashed border-studio-border hover:border-emerald-500/60 bg-studio-panel/60 p-8 sm:p-12 text-center transition cursor-pointer group">
+      <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-studio-card border border-studio-border group-hover:border-emerald-500/40 flex items-center justify-center shadow-xl transition">
+        <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-white mb-2">Upload Banyak Replay OBS Sekaligus</h2>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto mb-6 leading-relaxed">
+        Pilih atau seret beberapa file video sekaligus. Atur <span class="text-cyan-400 font-medium">Webcam</span> & <span class="text-emerald-400 font-medium">Gameplay</span> sekali lalu terapkan ke semua klip (Bulk Edit), potong durasi masing-masing, dan <span class="font-mono text-white">Export Banyak MP4</span> otomatis!
+      </p>
+      <div class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 group-hover:brightness-110 transition">
+        <span>Pilih File Video OBS (Bisa Banyak)</span>
+      </div>
+      <div id="codecSupportNotice" class="mt-4 text-[11px] text-slate-400 font-mono">
+        Hardware WebCodecs H.264 + MP4 FastStart • Mendukung Batch Queue & Simpan ke Folder
+      </div>
+    </div>
+  </main>
+
+  <!-- Main Workspace (Tampil setelah minimal 1 video dimuat) -->
+  <main id="workspaceView" class="hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT & CENTER: Batch Queue Strip + Visual Crop Mapper + Live 720x1080 Output + Trim Timeline -->
+    <section class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-studio-border">
+
+      <!-- BATCH QUEUE STRIP (Antrean Multi-Video) -->
+      <div class="bg-studio-panel/95 border-b border-studio-border px-3 sm:px-4 py-2.5 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-white flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+              </svg>
+              Antrean Video
+            </span>
+            <span id="queueCountBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">0 / 0 Terpilih</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="btnSelectAllQueue" class="px-2 py-1 rounded text-[11px] font-medium bg-studio-card hover:bg-slate-800 text-slate-300 border border-studio-border transition">
+              Pilih Semua
+            </button>
+            <button id="btnDeselectAllQueue" class="px-2 py-1 rounded text-[11px] font-medium bg-studio-card hover:bg-slate-800 text-slate-400 border border-studio-border transition">
+              Batal Pilih
+            </button>
+            <button id="btnClearQueue" class="px-2 py-1 rounded text-[11px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 transition" title="Hapus semua video dari antrean">
+              Hapus Semua
+            </button>
+            <button id="btnAddMoreVideos" class="px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition flex items-center gap-1">
+              <span>+ Tambah Video</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Horizontal Scrollable Queue Cards -->
+        <div id="queueListContainer" class="flex items-stretch gap-2 overflow-x-auto pb-1">
+          <!-- Item antrean dirender lewat JavaScript -->
+        </div>
+      </div>
+
+      <!-- Dual Viewport Area -->
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-12 gap-3 p-3 sm:p-4 canvas-backdrop overflow-y-auto items-center justify-center min-h-[300px]">
+
+        <!-- Pane 1: Source Video Crop Mapper (7 cols on md+) -->
+        <div class="md:col-span-7 flex flex-col items-center justify-center h-full">
+          <div class="w-full flex items-center justify-between mb-1.5 px-1">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="activeVideoBadge" class="text-xs font-semibold text-slate-200 truncate">1. Sumber Replay OBS</span>
+              <span id="sourceDimBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-studio-card text-slate-400 border border-studio-border shrink-0">1920×1080</span>
+            </div>
+            <div class="flex items-center gap-2.5 text-[10px] font-mono shrink-0">
+              <span class="flex items-center gap-1 text-cyan-400"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>Webcam</span>
+              <span class="flex items-center gap-1 text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>Gameplay</span>
+            </div>
+          </div>
+
+          <div id="sourceViewport" class="relative w-full h-[230px] sm:h-[285px] lg:h-[340px] bg-black/95 rounded-xl border border-studio-border flex items-center justify-center overflow-hidden shadow-inner">
+            <div id="sourceStage" class="relative inline-block">
+              <video id="sourceVideo" playsinline muted preload="auto" class="block max-w-full max-h-[230px] sm:max-h-[285px] lg:max-h-[340px] w-auto h-auto opacity-100 pointer-events-none"></video>
+
+              <!-- Overlay Box 1: Webcam (Cyan) -->
+              <div id="webcamCropBox" class="crop-box webcam-box">
+                <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-cyan-500 text-slate-950 font-mono font-bold text-[9px] tracking-wide shadow pointer-events-none">
+                  1. WEBCAM ATAS
+                </div>
+                <div class="crop-handle nw" data-box="webcam" data-dir="nw"></div>
+                <div class="crop-handle ne" data-box="webcam" data-dir="ne"></div>
+                <div class="crop-handle sw" data-box="webcam" data-dir="sw"></div>
+                <div class="crop-handle se" data-box="webcam" data-dir="se"></div>
+                <div class="crop-handle n"  data-box="webcam" data-dir="n"></div>
+                <div class="crop-handle s"  data-box="webcam" data-dir="s"></div>
+                <div class="crop-handle w"  data-box="webcam" data-dir="w"></div>
+                <div class="crop-handle e"  data-box="webcam" data-dir="e"></div>
+              </div>
+
+              <!-- Overlay Box 2: Gameplay (Emerald) -->
+              <div id="gameCropBox" class="crop-box game-box">
+                <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-bold text-[9px] tracking-wide shadow pointer-events-none">
+                  2. GAMEPLAY TENGAH
+                </div>
+                <div class="crop-handle nw" data-box="game" data-dir="nw"></div>
+                <div class="crop-handle ne" data-box="game" data-dir="ne"></div>
+                <div class="crop-handle sw" data-box="game" data-dir="sw"></div>
+                <div class="crop-handle se" data-box="game" data-dir="se"></div>
+                <div class="crop-handle n"  data-box="game" data-dir="n"></div>
+                <div class="crop-handle s"  data-box="game" data-dir="s"></div>
+                <div class="crop-handle w"  data-box="game" data-dir="w"></div>
+                <div class="crop-handle e"  data-box="game" data-dir="e"></div>
+              </div>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1 text-center">Geser atau tarik sudut kotak <span class="text-cyan-400 font-medium">Biru (Webcam)</span> & <span class="text-emerald-400 font-medium">Hijau (Gameplay)</span> di atas video.</p>
+        </div>
+
+        <!-- Pane 2: Output Preview 720x1080 (5 cols on md+) -->
+        <div class="md:col-span-5 flex flex-col items-center justify-center h-full">
+          <div class="w-full flex items-center justify-between mb-1.5 px-1">
+            <span class="text-xs font-semibold text-slate-200">2. Hasil Output (720×1080)</span>
+            <span id="snapStatusBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Auto-Fit 1080px</span>
+          </div>
+
+          <div class="w-full h-[230px] sm:h-[285px] lg:h-[340px] bg-black/95 rounded-xl border border-studio-border flex items-center justify-center p-2 overflow-hidden shadow-inner">
+            <canvas id="outputCanvas" width="720" height="1080" class="max-h-full max-w-full w-auto h-full rounded-lg shadow-2xl border border-slate-700/80 bg-black"></canvas>
+          </div>
+          <p id="scaleInfoText" class="text-[11px] text-slate-400 font-mono mt-1 text-center">Webcam: 368px • Gameplay: 712px</p>
+        </div>
+
+      </div>
+
+      <!-- Bottom Playback & Interactive Dual-Handle Trim Timeline -->
+      <div class="bg-studio-panel border-t border-studio-border p-3 sm:px-5 sm:py-3 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <!-- Left: Play, Mute, Current Time -->
+          <div class="flex items-center gap-2">
+            <button id="btnPlayPause" class="w-9 h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shadow transition" title="Putar / Jeda (Spasi)">
+              <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+
+            <button id="btnMuteToggle" class="w-9 h-9 rounded-lg bg-studio-card hover:bg-slate-800 text-slate-200 border border-studio-border flex items-center justify-center transition" title="Suara Pratinjau">
+              <svg id="iconMuted" class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+              </svg>
+              <svg id="iconUnmuted" class="w-4 h-4 text-emerald-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              </svg>
+            </button>
+
+            <div class="font-mono text-xs bg-studio-card px-2.5 py-1.5 rounded-lg border border-studio-border">
+              <span id="currentTimeText" class="text-white font-semibold">00:00.0</span>
+              <span class="text-slate-500 mx-1">/</span>
+              <span id="totalDurationText" class="text-slate-400">00:00.0</span>
+            </div>
+
+            <label class="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-300 bg-studio-card px-2.5 py-1.5 rounded-lg border border-studio-border cursor-pointer">
+              <input id="toggleLoopTrim" type="checkbox" checked class="accent-emerald-500 w-3.5 h-3.5 rounded" />
+              <span>Loop Potongan</span>
+            </label>
+          </div>
+
+          <!-- Right: Potong Durasi (Trim) Controls -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btnSetTrimStart" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition" title="Shortcut: Tombol I">
+              Set Mulai (I)
+            </button>
+
+            <div class="flex items-center gap-1 bg-studio-card border border-studio-border rounded-lg px-2 py-1 text-[11px] font-mono">
+              <span class="text-cyan-400">Mulai:</span>
+              <input id="inputTrimStart" type="text" value="00:00.0" class="w-14 bg-transparent text-white text-center outline-none focus:text-cyan-300" title="Format MM:SS.d atau detik" />
+              <span class="text-slate-600">→</span>
+              <span class="text-emerald-400">Selesai:</span>
+              <input id="inputTrimEnd" type="text" value="00:00.0" class="w-14 bg-transparent text-white text-center outline-none focus:text-emerald-300" title="Format MM:SS.d atau detik" />
+            </div>
+
+            <button id="btnSetTrimEnd" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition" title="Shortcut: Tombol O">
+              Set Selesai (O)
+            </button>
+
+            <button id="btnResetTrim" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-card hover:bg-slate-800 text-slate-400 border border-studio-border transition" title="Reset ke durasi penuh">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Dual-Handle Interactive Timeline Bar -->
+        <div class="space-y-1">
+          <div id="timelineTrack" class="timeline-track">
+            <div id="trimSelectionBar" class="trim-selection" style="left: 0%; width: 100%;"></div>
+            <div id="handleTrimStart" class="trim-handle start" style="left: 0%;" title="Geser titik mulai potongan">
+              <div class="w-0.5 h-3.5 bg-slate-950 rounded-full"></div>
+            </div>
+            <div id="handleTrimEnd" class="trim-handle end" style="left: 100%;" title="Geser titik selesai potongan">
+              <div class="w-0.5 h-3.5 bg-slate-950 rounded-full"></div>
+            </div>
+            <div id="playheadNeedle" class="playhead-needle" style="left: 0%;"></div>
+          </div>
+          <div class="flex justify-between items-center text-[11px] font-mono text-slate-400 px-0.5">
+            <span>Geser garis <span class="text-rose-400">Merah</span> untuk cari momen • Gagang <span class="text-cyan-400">Biru</span> & <span class="text-emerald-400">Hijau</span> potong durasi</span>
+            <span class="text-emerald-400 font-semibold">Durasi Hasil: <strong id="clipDurationText" class="text-white">00:00.0</strong></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: Export Banyak (Batch) + Bulk Edit Controls + Crop Fine-Tune -->
+    <aside class="w-full lg:w-[395px] xl:w-[420px] bg-studio-panel flex flex-col max-h-none lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-3.5 space-y-3.5 flex-1">
+
+        <!-- CARD 0: EXPORT MP4 (TUNGGAL & EXPORT BANYAK) -->
+        <div class="bg-gradient-to-b from-slate-900 to-studio-card rounded-xl border border-emerald-500/40 p-3.5 space-y-3 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+              </svg>
+              Export MP4 (720×1080)
+            </h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">H.264 + AAC</span>
+          </div>
+
+          <!-- FPS & Bitrate Selectors -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Target Frame Rate</label>
+              <select id="selectFps" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 outline-none">
+                <option value="60" selected>60 FPS (Smooth)</option>
+                <option value="30">30 FPS (Standar)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Kualitas Bitrate</label>
+              <select id="selectBitrate" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 outline-none">
+                <option value="8000000">8 Mbps (Ringan)</option>
+                <option value="12000000" selected>12 Mbps (Tajam)</option>
+                <option value="16000000">16 Mbps (Ultra)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Mode Pengunduhan untuk Export Banyak -->
+          <div class="bg-studio-bg/90 rounded-lg border border-studio-border p-2 space-y-1.5">
+            <label class="text-[10px] font-semibold text-slate-400 block">Mode Penyimpanan Export Banyak:</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-studio-border bg-studio-card cursor-pointer hover:border-cyan-500/40 transition">
+                <input type="radio" name="exportSaveMode" value="download" checked class="accent-cyan-400 w-3 h-3" />
+                <span class="text-[11px] text-slate-200 font-medium">Auto Download</span>
+              </label>
+              <label id="folderModeLabel" class="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-studio-border bg-studio-card cursor-pointer hover:border-emerald-500/40 transition" title="Simpan semua MP4 langsung ke 1 folder tanpa dialog berulang (Chrome/Edge)">
+                <input type="radio" name="exportSaveMode" value="folder" class="accent-emerald-400 w-3 h-3" />
+                <span class="text-[11px] text-slate-200 font-medium">Simpan ke Folder</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Export Progress Box (Mendukung Single & Batch Progress) -->
+          <div id="exportProgressBox" class="hidden space-y-2 bg-studio-bg p-2.5 rounded-lg border border-cyan-500/40">
+            <!-- Batch Overall Progress Row -->
+            <div id="batchOverallRow" class="hidden pb-1.5 border-b border-slate-800 space-y-1">
+              <div class="flex justify-between items-center text-[11px]">
+                <span id="batchOverallText" class="text-amber-300 font-bold">Batch: Video 1 dari 3</span>
+                <span id="batchOverallPercent" class="font-mono text-amber-300 font-bold">0%</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="batchOverallBar" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- Current Video Frame Progress -->
+            <div class="flex justify-between items-center text-[11px]">
+              <span id="exportStatusText" class="text-cyan-300 font-medium truncate max-w-[230px]">Merender frame...</span>
+              <span id="exportPercentText" class="font-mono text-white font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="exportProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between items-center pt-0.5">
+              <span id="exportFrameCountText" class="text-[10px] font-mono text-slate-400">Frame 0 / 0</span>
+              <button id="btnCancelExport" class="text-[10px] font-semibold px-2.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/35 transition">
+                Batalkan Semua
+              </button>
+            </div>
+          </div>
+
+          <!-- Action Buttons: Export Video Ini & Export Banyak -->
+          <div class="space-y-2">
+            <button id="btnBatchExport" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 active:scale-[0.99] text-slate-950 font-extrabold text-xs sm:text-sm tracking-wide shadow-lg shadow-emerald-500/25 disabled:opacity-40 disabled:pointer-events-none transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+              </svg>
+              <span id="btnBatchExportLabel">EXPORT BANYAK (1 VIDEO)</span>
+            </button>
+
+            <button id="btnExportSingle" class="w-full py-2 px-3 rounded-lg bg-studio-bg hover:bg-slate-800/90 text-slate-200 border border-studio-border hover:border-cyan-500/40 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span id="btnExportSingleLabel">Export Video Aktif Ini Saja</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- CARD 1: BULK EDIT (TERAPKAN MASSAL KE ANTREAN) -->
+        <div class="bg-studio-card rounded-xl border border-cyan-500/35 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+              </svg>
+              Bulk Edit (Terapkan ke Antrean)
+            </h3>
+            <span class="text-[10px] font-mono text-slate-400">Batch Tools</span>
+          </div>
+
+          <!-- Bulk Crop & Layout Actions -->
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnBulkApplyLayout" class="px-2.5 py-2 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 transition text-left flex items-center gap-1.5" title="Salin posisi Webcam, Gameplay, Tinggi Split, & Zoom dari video aktif ke semua video di antrean secara proporsional">
+              <svg class="w-3.5 h-3.5 shrink-0 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6z" />
+              </svg>
+              <span class="leading-tight">Salin Crop & Susunan ke Semua</span>
+            </button>
+
+            <button id="btnBulkAutoObs" class="px-2.5 py-2 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/30 transition text-left flex items-center gap-1.5" title="Terapkan preset Auto-Crop OBS 720x1080 ke semua video di antrean">
+              <svg class="w-3.5 h-3.5 shrink-0 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              <span class="leading-tight">Auto OBS ke Semua Video</span>
+            </button>
+          </div>
+
+          <!-- Bulk Trim (Potong Durasi Massal) -->
+          <div class="pt-2 border-t border-studio-border space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-300">Bulk Trim (Potong Durasi Massal)</span>
+              <button id="btnBulkResetTrim" class="text-[10px] font-mono text-slate-400 hover:text-white underline">Reset Semua</button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <select id="bulkTrimMode" class="flex-1 bg-studio-bg border border-studio-border rounded-lg px-2 py-1.5 text-[11px] text-white outline-none focus:border-cyan-500">
+                <option value="last_n">Ambil N detik terakhir (Replay)</option>
+                <option value="first_n">Ambil N detik pertama</option>
+                <option value="trim_edges">Potong N dtk awal & akhir</option>
+              </select>
+              <div class="flex items-center bg-studio-bg border border-studio-border rounded-lg px-2 py-1">
+                <input id="bulkTrimSeconds" type="number" min="1" max="300" step="0.5" value="15" class="w-11 bg-transparent font-mono text-xs text-white text-center outline-none" />
+                <span class="text-[10px] text-slate-400 font-mono">dtk</span>
+              </div>
+              <button id="btnApplyBulkTrim" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/35 transition shrink-0">
+                Terapkan
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 2: Susunan 720x1080 (Tanpa Celah) -->
+        <div class="bg-studio-card rounded-xl border border-studio-border p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400"></span>
+              Susunan 720×1080 (Tanpa Celah)
+            </h3>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer" title="Gameplay menempel tepat di bawah webcam dan mengisi penuh sampai bawah 1080px">
+              <input id="toggleAutoFitBottom" type="checkbox" checked class="accent-emerald-500 w-3.5 h-3.5 rounded" />
+              <span class="text-[11px] font-medium text-emerald-400">Auto-Fit Bawah</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Tinggi Blok Webcam (Atas)</span>
+              <span class="font-mono text-cyan-400 font-semibold"><span id="outWebcamHVal">368</span> px <span class="text-slate-500">(<span id="outWebcamPct">34</span>%)</span></span>
+            </div>
+            <input id="sliderSplitHeight" type="range" min="200" max="540" step="2" value="368" class="studio-slider webcam-slider w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-1">
+              <span>Webcam: 0 → <span id="splitEndY">368</span>px</span>
+              <span>Gameplay: <span id="gameStartY">368</span> → 1080px (<span id="outGameHVal">712</span>px)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 3: Area Webcam (Atas) -->
+        <div class="bg-studio-card rounded-xl border border-cyan-500/30 p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-[10px] font-mono">1</span>
+              Area Webcam (Atas)
+            </h3>
+            <button id="btnCenterWebcamX" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition">
+              Tengahkan X
+            </button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 text-xs">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">X</label>
+              <input id="wcX" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Y</label>
+              <input id="wcY" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Lebar</label>
+              <input id="wcW" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Tinggi</label>
+              <input id="wcH" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-cyan-500 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD 4: Area Gameplay (Tengah) -->
+        <div class="bg-studio-card rounded-xl border border-emerald-500/30 p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-[10px] font-mono">2</span>
+              Area Gameplay (Tengah)
+            </h3>
+            <button id="btnCenterGameX" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition">
+              Tengahkan X
+            </button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Zoom Tengah Gameplay</span>
+              <span id="gameZoomLabel" class="font-mono text-emerald-400 font-semibold">100%</span>
+            </div>
+            <input id="sliderGameZoom" type="range" min="1.00" max="2.00" step="0.02" value="1.00" class="studio-slider game-slider w-full" />
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 text-xs">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">X</label>
+              <input id="gmX" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Y</label>
+              <input id="gmY" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Lebar</label>
+              <input id="gmW" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-0.5">Tinggi</label>
+              <input id="gmH" type="number" class="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 font-mono text-xs text-white focus:border-emerald-500 outline-none" />
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    /**
+     * StudioCut v2 — Bulk Edit & Batch Hardware MP4 Renderer (720x1080)
+     * - Mendukung antrean multi-video (Batch Queue) dengan pengaturan independen tiap item
+     * - Bulk Edit: Salin crop & susunan proporsional ke semua video, Auto OBS massal, & Bulk Trim
+     * - Export Banyak: Render berurutan menggunakan WebCodecs H.264 + AAC & Mp4Muxer fastStart,
+     *   dengan pilihan Auto-Download maupun Simpan ke Folder (File System Access API).
+     */
+
+    const OUT_W = 720;
+    const OUT_H = 1080;
+    const PRESET_STORAGE_KEY = 'studiocut_v2_obs_preset';
+
+    const state = {
+      queue: [],            // Array of videoItem objects (ringan, tanpa elemen <video> tersembunyi)
+      activeId: null,       // ID item yang sedang aktif di editor
+      loadToken: 0,         // Token untuk membatalkan callback load lama jika user cepat berpindah klip
+      loopTrim: true,
+      targetFps: 60,
+      targetBitrate: 12_000_000,
+      isExporting: false,
+      cancelExport: false
+    };
+
+    const el = {
+      videoInput: document.getElementById('videoInput'),
+      dropzoneView: document.getElementById('dropzoneView'),
+      dropzoneArea: document.getElementById('dropzoneArea'),
+      workspaceView: document.getElementById('workspaceView'),
+      fileMetaLabel: document.getElementById('fileMetaLabel'),
+      uploadBtnText: document.getElementById('uploadBtnText'),
+      activeVideoBadge: document.getElementById('activeVideoBadge'),
+      sourceDimBadge: document.getElementById('sourceDimBadge'),
+      sourceVideo: document.getElementById('sourceVideo'),
+      sourceStage: document.getElementById('sourceStage'),
+      webcamCropBox: document.getElementById('webcamCropBox'),
+      gameCropBox: document.getElementById('gameCropBox'),
+      outputCanvas: document.getElementById('outputCanvas'),
+      snapStatusBadge: document.getElementById('snapStatusBadge'),
+      scaleInfoText: document.getElementById('scaleInfoText'),
+      btnAutoPreset: document.getElementById('btnAutoPreset'),
+      btnSavePreset: document.getElementById('btnSavePreset'),
+      btnLoadPreset: document.getElementById('btnLoadPreset'),
+
+      // Queue & Bulk Edit Elements
+      queueCountBadge: document.getElementById('queueCountBadge'),
+      queueListContainer: document.getElementById('queueListContainer'),
+      btnSelectAllQueue: document.getElementById('btnSelectAllQueue'),
+      btnDeselectAllQueue: document.getElementById('btnDeselectAllQueue'),
+      btnClearQueue: document.getElementById('btnClearQueue'),
+      btnAddMoreVideos: document.getElementById('btnAddMoreVideos'),
+      btnBulkApplyLayout: document.getElementById('btnBulkApplyLayout'),
+      btnBulkAutoObs: document.getElementById('btnBulkAutoObs'),
+      bulkTrimMode: document.getElementById('bulkTrimMode'),
+      bulkTrimSeconds: document.getElementById('bulkTrimSeconds'),
+      btnApplyBulkTrim: document.getElementById('btnApplyBulkTrim'),
+      btnBulkResetTrim: document.getElementById('btnBulkResetTrim'),
+
+      // Playback & Timeline
+      btnPlayPause: document.getElementById('btnPlayPause'),
+      iconPlay: document.getElementById('iconPlay'),
+      iconPause: document.getElementById('iconPause'),
+      btnMuteToggle: document.getElementById('btnMuteToggle'),
+      iconMuted: document.getElementById('iconMuted'),
+      iconUnmuted: document.getElementById('iconUnmuted'),
+      currentTimeText: document.getElementById('currentTimeText'),
+      totalDurationText: document.getElementById('totalDurationText'),
+      toggleLoopTrim: document.getElementById('toggleLoopTrim'),
+      btnSetTrimStart: document.getElementById('btnSetTrimStart'),
+      btnSetTrimEnd: document.getElementById('btnSetTrimEnd'),
+      btnResetTrim: document.getElementById('btnResetTrim'),
+      inputTrimStart: document.getElementById('inputTrimStart'),
+      inputTrimEnd: document.getElementById('inputTrimEnd'),
+      clipDurationText: document.getElementById('clipDurationText'),
+      timelineTrack: document.getElementById('timelineTrack'),
+      trimSelectionBar: document.getElementById('trimSelectionBar'),
+      handleTrimStart: document.getElementById('handleTrimStart'),
+      handleTrimEnd: document.getElementById('handleTrimEnd'),
+      playheadNeedle: document.getElementById('playheadNeedle'),
+
+      // Layout & Crop Controls
+      toggleAutoFitBottom: document.getElementById('toggleAutoFitBottom'),
+      sliderSplitHeight: document.getElementById('sliderSplitHeight'),
+      outWebcamHVal: document.getElementById('outWebcamHVal'),
+      outWebcamPct: document.getElementById('outWebcamPct'),
+      splitEndY: document.getElementById('splitEndY'),
+      gameStartY: document.getElementById('gameStartY'),
+      outGameHVal: document.getElementById('outGameHVal'),
+      btnCenterWebcamX: document.getElementById('btnCenterWebcamX'),
+      btnCenterGameX: document.getElementById('btnCenterGameX'),
+      sliderGameZoom: document.getElementById('sliderGameZoom'),
+      gameZoomLabel: document.getElementById('gameZoomLabel'),
+      wcX: document.getElementById('wcX'),
+      wcY: document.getElementById('wcY'),
+      wcW: document.getElementById('wcW'),
+      wcH: document.getElementById('wcH'),
+      gmX: document.getElementById('gmX'),
+      gmY: document.getElementById('gmY'),
+      gmW: document.getElementById('gmW'),
+      gmH: document.getElementById('gmH'),
+
+      // Export Controls
+      selectFps: document.getElementById('selectFps'),
+      selectBitrate: document.getElementById('selectBitrate'),
+      folderModeLabel: document.getElementById('folderModeLabel'),
+      btnBatchExport: document.getElementById('btnBatchExport'),
+      btnBatchExportLabel: document.getElementById('btnBatchExportLabel'),
+      btnExportSingle: document.getElementById('btnExportSingle'),
+      btnExportSingleLabel: document.getElementById('btnExportSingleLabel'),
+      exportProgressBox: document.getElementById('exportProgressBox'),
+      batchOverallRow: document.getElementById('batchOverallRow'),
+      batchOverallText: document.getElementById('batchOverallText'),
+      batchOverallPercent: document.getElementById('batchOverallPercent'),
+      batchOverallBar: document.getElementById('batchOverallBar'),
+      exportStatusText: document.getElementById('exportStatusText'),
+      exportPercentText: document.getElementById('exportPercentText'),
+      exportProgressBar: document.getElementById('exportProgressBar'),
+      exportFrameCountText: document.getElementById('exportFrameCountText'),
+      btnCancelExport: document.getElementById('btnCancelExport'),
+      toastContainer: document.getElementById('toastContainer'),
+      codecSupportNotice: document.getElementById('codecSupportNotice'),
+    };
+
+    const ctx = el.outputCanvas.getContext('2d', { alpha: false });
+
+    function getActiveItem() {
+      return state.queue.find(item => item.id === state.activeId) || null;
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900/95 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900/95 text-rose-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const mins = Math.floor(sec / 60);
+      const secs = Math.floor(sec % 60);
+      const tenths = Math.floor((sec % 1) * 10);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+    }
+
+    function parseTimecode(str) {
+      if (!str) return NaN;
+      const clean = String(str).trim();
+      if (clean.includes(':')) {
+        const parts = clean.split(':');
+        const mins = parseFloat(parts[0]) || 0;
+        const secs = parseFloat(parts[1]) || 0;
+        return mins * 60 + secs;
+      }
+      return parseFloat(clean);
+    }
+
+    function clamp(val, min, max) {
+      return Math.max(min, Math.min(max, val));
+    }
+
+    // Pastikan kotak crop selalu proporsional dan tidak pernah mengecil ke pojok saat resolusi/rasio berubah
+    function normalizeCropRect(rect, srcW, srcH, fallbackRect) {
+      const minW = Math.max(60, Math.round(srcW * 0.18));
+      const minH = Math.max(60, Math.round(srcH * 0.14));
+
+      if (!rect || !isFinite(rect.w) || !isFinite(rect.h) || rect.w < minW || rect.h < minH) {
+        return { ...fallbackRect };
+      }
+
+      const w = clamp(Math.round(rect.w), minW, srcW);
+      const h = clamp(Math.round(rect.h), minH, srcH);
+      const x = clamp(Math.round(isFinite(rect.x) ? rect.x : fallbackRect.x), 0, Math.max(0, srcW - w));
+      const y = clamp(Math.round(isFinite(rect.y) ? rect.y : fallbackRect.y), 0, Math.max(0, srcH - h));
+
+      return { x, y, w, h };
+    }
+
+    // Hitung koordinat Auto-Crop OBS untuk resolusi tertentu (Landscape 16:9 maupun Portrait 9:16)
+    function computeAutoObsConfig(W, H) {
+      const aspect = W / H;
+      let webcam, game;
+      if (aspect > 1.2) {
+        // Sumber Landscape (misal 1920x1080): ambil jalur tengah 9:16
+        const stripW = Math.round(H * (9 / 16));
+        const stripX = Math.round((W - stripW) / 2);
+        webcam = { x: stripX, y: 0, w: stripW, h: Math.round(H * 0.315) };
+        game = { x: stripX, y: Math.round(H * 0.352), w: stripW, h: Math.round(H * 0.312) };
+      } else {
+        // Sumber Portrait / Vertikal (misal 1080x1920 atau 720x1280)
+        webcam = { x: 0, y: 0, w: W, h: Math.round(H * 0.315) };
+        game = { x: 0, y: Math.round(H * 0.335), w: W, h: Math.round(H * 0.345) };
+      }
+      return {
+        webcam,
+        game,
+        outWebcamHeight: 368,
+        autoFitBottom: true,
+        gameZoom: 1.0
+      };
+    }
+
+    // Ambil preset tersimpan jika ada, diterapkan secara proporsional ke resolusi W x H
+    function getSavedPresetForResolution(W, H) {
+      try {
+        const raw = localStorage.getItem(PRESET_STORAGE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data.webcamRel || !data.gameRel) return null;
+
+        const fallback = computeAutoObsConfig(W, H);
+        const rawWc = {
+          x: Math.round(data.webcamRel.x * W),
+          y: Math.round(data.webcamRel.y * H),
+          w: Math.round(data.webcamRel.w * W),
+          h: Math.round(data.webcamRel.h * H),
+        };
+        const rawGm = {
+          x: Math.round(data.gameRel.x * W),
+          y: Math.round(data.gameRel.y * H),
+          w: Math.round(data.gameRel.w * W),
+          h: Math.round(data.gameRel.h * H),
+        };
+
+        return {
+          outWebcamHeight: clamp(data.outWebcamHeight || 368, 200, 540),
+          autoFitBottom: data.autoFitBottom !== undefined ? data.autoFitBottom : true,
+          gameZoom: clamp(data.gameZoom || 1.0, 1.0, 2.0),
+          webcam: normalizeCropRect(rawWc, W, H, fallback.webcam),
+          game: normalizeCropRect(rawGm, W, H, fallback.game),
+          targetFps: data.targetFps,
+          targetBitrate: data.targetBitrate
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function applyAutoObsPresetToItem(item, silent = false) {
+      if (!item) return;
+      const cfg = computeAutoObsConfig(item.srcW, item.srcH);
+      item.webcam = { ...cfg.webcam };
+      item.game = { ...cfg.game };
+      item.outWebcamHeight = cfg.outWebcamHeight;
+      item.autoFitBottom = cfg.autoFitBottom;
+      item.gameZoom = cfg.gameZoom;
+      item.hasCustomLayout = true;
+
+      if (item.id === state.activeId) {
+        el.toggleAutoFitBottom.checked = item.autoFitBottom;
+        el.sliderSplitHeight.value = item.outWebcamHeight;
+        el.sliderGameZoom.value = item.gameZoom;
+        syncInputsFromState();
+        updateOverlayBoxes();
+        renderOutputFrame(el.sourceVideo, item);
+      }
+
+      if (!silent) {
+        showToast('Auto-crop OBS 720×1080 diterapkan pada video ini!', 'success');
+      }
+    }
+
+    function savePresetToStorage() {
+      const item = getActiveItem();
+      if (!item) return;
+      const payload = {
+        outWebcamHeight: item.outWebcamHeight,
+        autoFitBottom: item.autoFitBottom,
+        gameZoom: item.gameZoom,
+        targetFps: state.targetFps,
+        targetBitrate: state.targetBitrate,
+        webcamRel: {
+          x: item.webcam.x / item.srcW,
+          y: item.webcam.y / item.srcH,
+          w: item.webcam.w / item.srcW,
+          h: item.webcam.h / item.srcH
+        },
+        gameRel: {
+          x: item.game.x / item.srcW,
+          y: item.game.y / item.srcH,
+          w: item.game.w / item.srcW,
+          h: item.game.h / item.srcH
+        }
+      };
+      try {
+        localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(payload));
+        showToast('Preset crop & pengaturan export tersimpan!', 'success');
+      } catch (e) {
+        showToast('Gagal menyimpan preset di browser.', 'error');
+      }
+    }
+
+    function loadPresetFromStorage(silent = false) {
+      const item = getActiveItem();
+      if (!item) return false;
+      const preset = getSavedPresetForResolution(item.srcW, item.srcH);
+      if (!preset) {
+        if (!silent) showToast('Belum ada preset tersimpan.', 'warn');
+        return false;
+      }
+
+      item.outWebcamHeight = preset.outWebcamHeight;
+      item.autoFitBottom = preset.autoFitBottom;
+      item.gameZoom = preset.gameZoom;
+      item.webcam = preset.webcam;
+      item.game = preset.game;
+
+      if (preset.targetFps) {
+        state.targetFps = Number(preset.targetFps);
+        el.selectFps.value = String(state.targetFps);
+      }
+      if (preset.targetBitrate) {
+        state.targetBitrate = Number(preset.targetBitrate);
+        el.selectBitrate.value = String(state.targetBitrate);
+      }
+
+      el.toggleAutoFitBottom.checked = item.autoFitBottom;
+      el.sliderSplitHeight.value = item.outWebcamHeight;
+      el.sliderGameZoom.value = item.gameZoom;
+
+      syncInputsFromState();
+      updateOverlayBoxes();
+      renderOutputFrame(el.sourceVideo, item);
+      if (!silent) showToast('Preset tersimpan berhasil dimuat!', 'success');
+      return true;
+    }
+
+    function clampItemRects(item) {
+      if (!item || !item.srcW || !item.srcH) return;
+      const fallback = computeAutoObsConfig(item.srcW, item.srcH);
+      item.webcam = normalizeCropRect(item.webcam, item.srcW, item.srcH, fallback.webcam);
+      item.game = normalizeCropRect(item.game, item.srcW, item.srcH, fallback.game);
+    }
+
+    function syncInputsFromState() {
+      const item = getActiveItem();
+      if (!item) return;
+
+      clampItemRects(item);
+
+      el.wcX.value = Math.round(item.webcam.x);
+      el.wcY.value = Math.round(item.webcam.y);
+      el.wcW.value = Math.round(item.webcam.w);
+      el.wcH.value = Math.round(item.webcam.h);
+
+      el.gmX.value = Math.round(item.game.x);
+      el.gmY.value = Math.round(item.game.y);
+      el.gmW.value = Math.round(item.game.w);
+      el.gmH.value = Math.round(item.game.h);
+
+      el.toggleAutoFitBottom.checked = item.autoFitBottom;
+      el.sliderSplitHeight.value = item.outWebcamHeight;
+      el.sliderGameZoom.value = item.gameZoom;
+
+      const wcOutH = item.outWebcamHeight;
+      const gmOutH = OUT_H - wcOutH;
+      const wcPct = Math.round((wcOutH / OUT_H) * 100);
+
+      el.outWebcamHVal.textContent = wcOutH;
+      el.outWebcamPct.textContent = wcPct;
+      el.splitEndY.textContent = wcOutH;
+      el.gameStartY.textContent = wcOutH;
+      el.outGameHVal.textContent = gmOutH;
+      el.gameZoomLabel.textContent = `${Math.round(item.gameZoom * 100)}%`;
+      el.snapStatusBadge.textContent = item.autoFitBottom ? 'Auto-Fit 1080px' : 'Rasio Asli';
+    }
+
+    function updateOverlayBoxes() {
+      const item = getActiveItem();
+      const dispW = el.sourceVideo.clientWidth;
+      const dispH = el.sourceVideo.clientHeight;
+      if (!item || !dispW || !dispH || !item.srcW || !item.srcH) return;
+
+      const scaleX = dispW / item.srcW;
+      const scaleY = dispH / item.srcH;
+
+      el.webcamCropBox.style.left = `${item.webcam.x * scaleX}px`;
+      el.webcamCropBox.style.top = `${item.webcam.y * scaleY}px`;
+      el.webcamCropBox.style.width = `${item.webcam.w * scaleX}px`;
+      el.webcamCropBox.style.height = `${item.webcam.h * scaleY}px`;
+
+      const effW = item.game.w / item.gameZoom;
+      const effH = item.game.h / item.gameZoom;
+      const effX = item.game.x + (item.game.w - effW) / 2;
+      const effY = item.game.y + (item.game.h - effH) / 2;
+
+      el.gameCropBox.style.left = `${effX * scaleX}px`;
+      el.gameCropBox.style.top = `${effY * scaleY}px`;
+      el.gameCropBox.style.width = `${effW * scaleX}px`;
+      el.gameCropBox.style.height = `${effH * scaleY}px`;
+    }
+
+    /**
+     * Render 1 Frame Komposisi 720x1080 ke target CanvasContext berdasarkan konfigurasi item
+     */
+    function renderOutputFrameToContext(targetCtx, videoEl, item) {
+      targetCtx.fillStyle = '#000000';
+      targetCtx.fillRect(0, 0, OUT_W, OUT_H);
+
+      const wcDestY = 0;
+      const wcDestH = item.outWebcamHeight;
+      const gmDestY = wcDestH; // 0px gap: menempel rapat di bawah webcam
+      const gmDestH = OUT_H - gmDestY;
+
+      // 1. Blok Webcam Atas
+      drawCroppedCover(
+        targetCtx,
+        videoEl,
+        item.webcam.x,
+        item.webcam.y,
+        item.webcam.w,
+        item.webcam.h,
+        0,
+        wcDestY,
+        OUT_W,
+        wcDestH,
+        item.srcW,
+        item.srcH
+      );
+
+      // 2. Blok Gameplay Tengah
+      const zoom = item.gameZoom;
+      const zoomedW = item.game.w / zoom;
+      const zoomedH = item.game.h / zoom;
+      const zoomedX = item.game.x + (item.game.w - zoomedW) / 2;
+      const zoomedY = item.game.y + (item.game.h - zoomedH) / 2;
+
+      if (item.autoFitBottom) {
+        drawCroppedCover(
+          targetCtx,
+          videoEl,
+          zoomedX,
+          zoomedY,
+          zoomedW,
+          zoomedH,
+          0,
+          gmDestY,
+          OUT_W,
+          gmDestH,
+          item.srcW,
+          item.srcH
+        );
+      } else {
+        const aspectH = Math.round(OUT_W * (zoomedH / zoomedW));
+        targetCtx.drawImage(
+          videoEl,
+          zoomedX, zoomedY, zoomedW, zoomedH,
+          0, gmDestY, OUT_W, Math.min(gmDestH, aspectH)
+        );
+      }
+    }
+
+    function renderOutputFrame(videoEl = el.sourceVideo, item = getActiveItem()) {
+      if (!item || !videoEl || videoEl.readyState < 2) return;
+      renderOutputFrameToContext(ctx, videoEl, item);
+
+      const zoomedW = item.game.w / item.gameZoom;
+      const scaleFactor = (OUT_W / zoomedW).toFixed(2);
+      const gmOutH = OUT_H - item.outWebcamHeight;
+      el.scaleInfoText.textContent = `Webcam: ${item.outWebcamHeight}px • Gameplay: ${gmOutH}px (Skala ${scaleFactor}×)`;
+    }
+
+    function drawCroppedCover(targetCtx, videoEl, sx, sy, sw, sh, dx, dy, dw, dh, maxSrcW, maxSrcH) {
+      if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+
+      const srcRatio = sw / sh;
+      const dstRatio = dw / dh;
+
+      let finalSX = sx;
+      let finalSY = sy;
+      let finalSW = sw;
+      let finalSH = sh;
+
+      if (srcRatio > dstRatio) {
+        finalSW = sh * dstRatio;
+        finalSX = sx + (sw - finalSW) / 2;
+      } else {
+        finalSH = sw / dstRatio;
+        finalSY = sy + (sh - finalSH) / 2;
+      }
+
+      finalSX = clamp(finalSX, 0, Math.max(0, maxSrcW - finalSW));
+      finalSY = clamp(finalSY, 0, Math.max(0, maxSrcH - finalSH));
+
+      targetCtx.drawImage(
+        videoEl,
+        finalSX, finalSY, finalSW, finalSH,
+        dx, dy, dw, dh
+      );
+    }
+
+    // Update UI Timeline & Trim untuk item aktif
+    function updateTrimAndTimelineUI() {
+      const item = getActiveItem();
+      if (!item || !item.duration || item.duration <= 0) return;
+      const cur = el.sourceVideo.currentTime || 0;
+
+      const startPct = (item.trimStart / item.duration) * 100;
+      const endPct = (item.trimEnd / item.duration) * 100;
+      const curPct = clamp((cur / item.duration) * 100, 0, 100);
+
+      el.trimSelectionBar.style.left = `${startPct}%`;
+      el.trimSelectionBar.style.width = `${Math.max(0, endPct - startPct)}%`;
+      el.handleTrimStart.style.left = `${startPct}%`;
+      el.handleTrimEnd.style.left = `${endPct}%`;
+      el.playheadNeedle.style.left = `${curPct}%`;
+
+      if (document.activeElement !== el.inputTrimStart) {
+        el.inputTrimStart.value = formatTime(item.trimStart);
+      }
+      if (document.activeElement !== el.inputTrimEnd) {
+        el.inputTrimEnd.value = formatTime(item.trimEnd);
+      }
+
+      const clipDur = Math.max(0, item.trimEnd - item.trimStart);
+      el.clipDurationText.textContent = `${clipDur.toFixed(1)} dtk (${formatTime(clipDur)})`;
+      el.currentTimeText.textContent = formatTime(cur);
+    }
+
+    // =========================================================================
+    // MANAJEMEN ANTREAN MULTI-VIDEO (BATCH QUEUE) & SWITCHING VIDEO AKTIF
+    // =========================================================================
+
+    function updateBatchButtonsUI() {
+      const selectedCount = state.queue.filter(i => i.selected).length;
+      const totalCount = state.queue.length;
+      el.queueCountBadge.textContent = `${selectedCount} / ${totalCount} Terpilih`;
+      el.btnBatchExportLabel.textContent = `EXPORT BANYAK (${selectedCount} VIDEO)`;
+      el.btnBatchExport.disabled = selectedCount === 0 || state.isExporting;
+      el.btnExportSingle.disabled = !getActiveItem() || state.isExporting;
+    }
+
+    function renderQueueListUI() {
+      el.queueListContainer.innerHTML = '';
+
+      state.queue.forEach((item, idx) => {
+        const isActive = item.id === state.activeId;
+        const clipDur = Math.max(0, item.trimEnd - item.trimStart);
+
+        const statusMap = {
+          ready: { label: 'Siap', cls: 'bg-slate-800 text-slate-300 border-slate-700' },
+          rendering: { label: 'Merender...', cls: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 animate-pulse' },
+          done: { label: 'Selesai ✓', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
+          error: { label: 'Error', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' }
+        };
+        const st = statusMap[item.status] || statusMap.ready;
+        const durLabel = item.metaLoaded
+          ? `<strong class="text-emerald-400">${clipDur.toFixed(1)}s</strong> / ${item.duration.toFixed(1)}s`
+          : `<span class="text-slate-400">Klik untuk muat</span>`;
+
+        const card = document.createElement('div');
+        card.className = `min-w-[215px] max-w-[235px] rounded-xl border p-2 cursor-pointer transition flex flex-col justify-between gap-1.5 shrink-0 ${
+          isActive
+            ? 'bg-slate-800/95 border-cyan-400 shadow-md shadow-cyan-500/10'
+            : 'bg-studio-card/90 border-studio-border hover:border-slate-600'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5">
+            <label class="flex items-center gap-1.5 cursor-pointer min-w-0" onclick="event.stopPropagation()">
+              <input type="checkbox" data-action="toggle-select" data-id="${item.id}" ${item.selected ? 'checked' : ''} class="accent-emerald-500 w-3.5 h-3.5 rounded shrink-0" />
+              <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${isActive ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">#${idx + 1}</span>
+              <span class="text-xs font-semibold text-white truncate" title="${item.file.name}">${item.baseName}</span>
+            </label>
+            <button data-action="remove-item" data-id="${item.id}" class="text-slate-500 hover:text-rose-400 p-0.5 rounded transition shrink-0" title="Hapus video ini dari antrean">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono">
+            <span class="text-slate-400">Trim: ${durLabel}</span>
+            <span class="px-1.5 py-0.5 rounded border text-[9px] font-semibold ${st.cls}">${st.label}</span>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-action="remove-item"]') || e.target.closest('input[type="checkbox"]')) return;
+          if (!state.isExporting) {
+            selectActiveItem(item.id);
+          }
+        });
+
+        const checkbox = card.querySelector('input[type="checkbox"]');
+        checkbox.addEventListener('change', (e) => {
+          item.selected = e.target.checked;
+          updateBatchButtonsUI();
+        });
+
+        const removeBtn = card.querySelector('[data-action="remove-item"]');
+        removeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!state.isExporting) {
+            removeQueueItem(item.id);
+          }
+        });
+
+        el.queueListContainer.appendChild(card);
+      });
+
+      updateBatchButtonsUI();
+    }
+
+    /**
+     * Memuat klip ke elemen <video> pratinjau secara bersih:
+     * Menunggu loadedmetadata -> loadeddata -> baru menampilkan frame pertama & overlay crop box.
+     */
+    function selectActiveItem(itemId) {
+      const item = state.queue.find(i => i.id === itemId);
+      if (!item) return;
+
+      const token = ++state.loadToken;
+      const idx = state.queue.indexOf(item);
+      state.activeId = item.id;
+
+      // Buat ObjectURL hanya saat diperlukan agar hemat memori
+      if (!item.videoUrl) {
+        item.videoUrl = URL.createObjectURL(item.file);
+      }
+
+      const video = el.sourceVideo;
+      video.pause();
+      updatePlayPauseIcons(false);
+
+      el.activeVideoBadge.textContent = `#${idx + 1} ${item.baseName}`;
+      el.fileMetaLabel.textContent = `[#${idx + 1}/${state.queue.length}] Memuat ${item.file.name}...`;
+      renderQueueListUI();
+
+      // Bersihkan listener lama sebelum memuat src baru
+      video.onloadedmetadata = null;
+      video.onloadeddata = null;
+      video.onseeked = null;
+      video.ontimeupdate = null;
+      video.onplay = null;
+      video.onpause = null;
+      video.onended = null;
+      video.onerror = null;
+
+      video.onloadedmetadata = () => {
+        if (token !== state.loadToken) return;
+
+        const realW = video.videoWidth || 1920;
+        const realH = video.videoHeight || 1080;
+        const realDur = (isFinite(video.duration) && video.duration > 0) ? video.duration : 10;
+
+        if (!item.metaLoaded) {
+          item.srcW = realW;
+          item.srcH = realH;
+          item.duration = realDur;
+
+          if (!item.hasCustomTrim) {
+            item.trimStart = 0;
+            item.trimEnd = realDur;
+          } else {
+            item.trimStart = clamp(item.trimStart, 0, Math.max(0, realDur - 0.2));
+            item.trimEnd = clamp(item.trimEnd, item.trimStart + 0.2, realDur);
+          }
+
+          if (item.pendingRelativeLayout) {
+            const rel = item.pendingRelativeLayout;
+            const fallback = computeAutoObsConfig(realW, realH);
+            item.webcam = normalizeCropRect({
+              x: Math.round(rel.wcRel.x * realW),
+              y: Math.round(rel.wcRel.y * realH),
+              w: Math.round(rel.wcRel.w * realW),
+              h: Math.round(rel.wcRel.h * realH),
+            }, realW, realH, fallback.webcam);
+            item.game = normalizeCropRect({
+              x: Math.round(rel.gmRel.x * realW),
+              y: Math.round(rel.gmRel.y * realH),
+              w: Math.round(rel.gmRel.w * realW),
+              h: Math.round(rel.gmRel.h * realH),
+            }, realW, realH, fallback.game);
+            item.outWebcamHeight = rel.outWebcamHeight;
+            item.autoFitBottom = rel.autoFitBottom;
+            item.gameZoom = rel.gameZoom;
+            delete item.pendingRelativeLayout;
+          } else if (!item.hasCustomLayout) {
+            const savedPreset = getSavedPresetForResolution(realW, realH);
+            const cfg = savedPreset || computeAutoObsConfig(realW, realH);
+            item.webcam = { ...cfg.webcam };
+            item.game = { ...cfg.game };
+            item.outWebcamHeight = cfg.outWebcamHeight;
+            item.autoFitBottom = cfg.autoFitBottom;
+            item.gameZoom = cfg.gameZoom;
+          } else {
+            clampItemRects(item);
+          }
+
+          item.metaLoaded = true;
+        }
+
+        el.fileMetaLabel.textContent = `[#${idx + 1}/${state.queue.length}] ${item.file.name} (${item.srcW}×${item.srcH} • ${formatTime(item.duration)})`;
+        el.sourceDimBadge.textContent = `${item.srcW}×${item.srcH}`;
+        el.totalDurationText.textContent = formatTime(item.duration);
+
+        syncInputsFromState();
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+      };
+
+      // Tunggu sampai frame pertama benar-benar selesai di-decode (loadeddata) sebelum render/seek
+      video.onloadeddata = () => {
+        if (token !== state.loadToken) return;
+
+        updateOverlayBoxes();
+        renderOutputFrame(video, item);
+
+        // Hanya seek jika trimStart > 0.05 detik, setelah frame pertama siap
+        if (item.trimStart > 0.05 && item.trimStart < item.duration - 0.05) {
+          video.currentTime = item.trimStart;
+        }
+      };
+
+      video.onseeked = () => {
+        if (token !== state.loadToken) return;
+        updateOverlayBoxes();
+        updateTrimAndTimelineUI();
+        renderOutputFrame(video, item);
+      };
+
+      video.ontimeupdate = () => {
+        if (token !== state.loadToken || state.isExporting) return;
+        if (state.loopTrim && !video.paused && video.currentTime >= item.trimEnd) {
+          video.currentTime = item.trimStart;
+        }
+        updateTrimAndTimelineUI();
+        renderOutputFrame(video, item);
+      };
+
+      video.onplay = () => {
+        if (token !== state.loadToken) return;
+        updatePlayPauseIcons(true);
+        scheduleVideoFrameRender();
+      };
+
+      video.onpause = () => {
+        if (token !== state.loadToken) return;
+        updatePlayPauseIcons(false);
+        renderOutputFrame(video, item);
+      };
+
+      video.onended = () => {
+        if (token !== state.loadToken) return;
+        if (state.loopTrim) {
+          video.currentTime = item.trimStart;
+          video.play().catch(() => updatePlayPauseIcons(false));
+        } else {
+          updatePlayPauseIcons(false);
+        }
+      };
+
+      video.onerror = () => {
+        if (token !== state.loadToken) return;
+        showToast(`Gagal memutar "${item.file.name}". Pastikan codec video didukung browser (H.264 MP4).`, 'error');
+      };
+
+      video.src = item.videoUrl;
+      video.load();
+    }
+
+    function removeQueueItem(itemId) {
+      const idx = state.queue.findIndex(i => i.id === itemId);
+      if (idx === -1) return;
+
+      const [removed] = state.queue.splice(idx, 1);
+      if (removed && removed.videoUrl) {
+        URL.revokeObjectURL(removed.videoUrl);
+      }
+
+      if (state.queue.length === 0) {
+        state.activeId = null;
+        el.sourceVideo.pause();
+        el.sourceVideo.src = '';
+        el.workspaceView.classList.add('hidden');
+        el.dropzoneView.classList.remove('hidden');
+        el.btnAutoPreset.disabled = true;
+        el.btnSavePreset.disabled = true;
+        el.btnLoadPreset.disabled = true;
+        el.uploadBtnText.textContent = 'Upload Replay OBS';
+        el.fileMetaLabel.textContent = 'Upload banyak rekaman OBS Instant Replay sekaligus (.mp4 / .mkv / .webm)';
+        return;
+      }
+
+      if (state.activeId === itemId) {
+        const nextItem = state.queue[Math.min(idx, state.queue.length - 1)];
+        selectActiveItem(nextItem.id);
+      } else {
+        renderQueueListUI();
+      }
+    }
+
+    function clearAllQueue() {
+      if (state.isExporting) return;
+      state.queue.forEach(item => {
+        if (item.videoUrl) URL.revokeObjectURL(item.videoUrl);
+      });
+      state.queue = [];
+      state.activeId = null;
+      el.sourceVideo.pause();
+      el.sourceVideo.src = '';
+      el.workspaceView.classList.add('hidden');
+      el.dropzoneView.classList.remove('hidden');
+      el.btnAutoPreset.disabled = true;
+      el.btnSavePreset.disabled = true;
+      el.btnLoadPreset.disabled = true;
+      el.uploadBtnText.textContent = 'Upload Replay OBS';
+      el.fileMetaLabel.textContent = 'Upload banyak rekaman OBS Instant Replay sekaligus (.mp4 / .mkv / .webm)';
+      showToast('Semua antrean video telah dikosongkan.', 'info');
+    }
+
+    // Membaca metadata video khusus untuk item yang belum pernah dibuka saat Batch Export berjalan
+    function ensureItemMetadataLoaded(item) {
+      if (item.metaLoaded) return Promise.resolve(item);
+      if (!item.videoUrl) {
+        item.videoUrl = URL.createObjectURL(item.file);
+      }
+      return new Promise((resolve, reject) => {
+        const tempVideo = document.createElement('video');
+        tempVideo.preload = 'metadata';
+        tempVideo.muted = true;
+        tempVideo.playsInline = true;
+        tempVideo.src = item.videoUrl;
+
+        tempVideo.onloadedmetadata = () => {
+          const realW = tempVideo.videoWidth || 1920;
+          const realH = tempVideo.videoHeight || 1080;
+          const realDur = (isFinite(tempVideo.duration) && tempVideo.duration > 0) ? tempVideo.duration : 10;
+
+          item.srcW = realW;
+          item.srcH = realH;
+          item.duration = realDur;
+
+          if (!item.hasCustomTrim) {
+            item.trimStart = 0;
+            item.trimEnd = realDur;
+          } else if (item.pendingTrimRule) {
+            const rule = item.pendingTrimRule;
+            if (rule.mode === 'last_n') {
+              item.trimEnd = realDur;
+              item.trimStart = Math.max(0, realDur - rule.secVal);
+            } else if (rule.mode === 'first_n') {
+              item.trimStart = 0;
+              item.trimEnd = Math.min(realDur, rule.secVal);
+            } else if (rule.mode === 'trim_edges') {
+              const halfMax = Math.max(0, (realDur - 0.5) / 2);
+              const cut = Math.min(rule.secVal, halfMax);
+              item.trimStart = cut;
+              item.trimEnd = realDur - cut;
+            }
+            delete item.pendingTrimRule;
+          } else {
+            item.trimStart = clamp(item.trimStart, 0, Math.max(0, realDur - 0.2));
+            item.trimEnd = clamp(item.trimEnd, item.trimStart + 0.2, realDur);
+          }
+
+          if (item.pendingRelativeLayout) {
+            const rel = item.pendingRelativeLayout;
+            const fallback = computeAutoObsConfig(realW, realH);
+            item.webcam = normalizeCropRect({
+              x: Math.round(rel.wcRel.x * realW),
+              y: Math.round(rel.wcRel.y * realH),
+              w: Math.round(rel.wcRel.w * realW),
+              h: Math.round(rel.wcRel.h * realH),
+            }, realW, realH, fallback.webcam);
+            item.game = normalizeCropRect({
+              x: Math.round(rel.gmRel.x * realW),
+              y: Math.round(rel.gmRel.y * realH),
+              w: Math.round(rel.gmRel.w * realW),
+              h: Math.round(rel.gmRel.h * realH),
+            }, realW, realH, fallback.game);
+            item.outWebcamHeight = rel.outWebcamHeight;
+            item.autoFitBottom = rel.autoFitBottom;
+            item.gameZoom = rel.gameZoom;
+            delete item.pendingRelativeLayout;
+          } else if (!item.hasCustomLayout) {
+            const savedPreset = getSavedPresetForResolution(realW, realH);
+            const cfg = savedPreset || computeAutoObsConfig(realW, realH);
+            item.webcam = { ...cfg.webcam };
+            item.game = { ...cfg.game };
+            item.outWebcamHeight = cfg.outWebcamHeight;
+            item.autoFitBottom = cfg.autoFitBottom;
+            item.gameZoom = cfg.gameZoom;
+          } else {
+            clampItemRects(item);
+          }
+
+          item.metaLoaded = true;
+          tempVideo.src = '';
+          resolve(item);
+        };
+
+        tempVideo.onerror = () => {
+          tempVideo.src = '';
+          reject(new Error(`Gagal membaca metadata "${item.file.name}"`));
+        };
+      });
+    }
+
+    // Menambahkan 1 atau banyak file video ke antrean TANPA membuka puluhan decoder video sekaligus
+    function handleMultipleVideoFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => f.type.startsWith('video/') || /\.(mp4|mkv|webm|mov|avi)$/i.test(f.name));
+      if (files.length === 0) {
+        showToast('Tidak ada file video yang valid dipilih.', 'warn');
+        return;
+      }
+
+      const wasEmpty = state.queue.length === 0;
+      let firstNewId = null;
+
+      for (const file of files) {
+        const defaultCfg = computeAutoObsConfig(1920, 1080);
+        const item = {
+          id: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          file,
+          baseName: file.name.replace(/\.[^/.]+$/, ''),
+          videoUrl: null,
+          metaLoaded: false,
+          hasCustomLayout: false,
+          hasCustomTrim: false,
+          srcW: 1920,
+          srcH: 1080,
+          duration: 10,
+          trimStart: 0,
+          trimEnd: 10,
+          outWebcamHeight: defaultCfg.outWebcamHeight,
+          autoFitBottom: defaultCfg.autoFitBottom,
+          webcam: { ...defaultCfg.webcam },
+          game: { ...defaultCfg.game },
+          gameZoom: defaultCfg.gameZoom,
+          selected: true,
+          status: 'ready'
+        };
+
+        state.queue.push(item);
+        if (!firstNewId) firstNewId = item.id;
+      }
+
+      el.dropzoneView.classList.add('hidden');
+      el.workspaceView.classList.remove('hidden');
+      el.btnAutoPreset.disabled = false;
+      el.btnSavePreset.disabled = false;
+      el.btnLoadPreset.disabled = false;
+      el.uploadBtnText.textContent = '+ Tambah Video';
+
+      if (wasEmpty && firstNewId) {
+        selectActiveItem(firstNewId);
+      } else {
+        renderQueueListUI();
+      }
+
+      showToast(
+        files.length > 1
+          ? `${files.length} video ditambahkan ke antrean! Klik kartu klip untuk pratinjau atau gunakan Bulk Edit.`
+          : `1 video ditambahkan ke antrean.`,
+        'success'
+      );
+    }
+
+    // =========================================================================
+    // FITUR BULK EDIT (SALIN CROP/SUSUNAN, AUTO OBS MASSAL, BULK TRIM)
+    // =========================================================================
+
+    function bulkApplyActiveLayoutToAll() {
+      const sourceItem = getActiveItem();
+      if (!sourceItem || state.queue.length === 0) return;
+
+      const wcRel = {
+        x: sourceItem.webcam.x / sourceItem.srcW,
+        y: sourceItem.webcam.y / sourceItem.srcH,
+        w: sourceItem.webcam.w / sourceItem.srcW,
+        h: sourceItem.webcam.h / sourceItem.srcH,
+      };
+      const gmRel = {
+        x: sourceItem.game.x / sourceItem.srcW,
+        y: sourceItem.game.y / sourceItem.srcH,
+        w: sourceItem.game.w / sourceItem.srcW,
+        h: sourceItem.game.h / sourceItem.srcH,
+      };
+
+      state.queue.forEach(target => {
+        target.outWebcamHeight = sourceItem.outWebcamHeight;
+        target.autoFitBottom = sourceItem.autoFitBottom;
+        target.gameZoom = sourceItem.gameZoom;
+        target.hasCustomLayout = true;
+
+        if (target.metaLoaded) {
+          const fallback = computeAutoObsConfig(target.srcW, target.srcH);
+          target.webcam = normalizeCropRect({
+            x: Math.round(wcRel.x * target.srcW),
+            y: Math.round(wcRel.y * target.srcH),
+            w: Math.round(wcRel.w * target.srcW),
+            h: Math.round(wcRel.h * target.srcH),
+          }, target.srcW, target.srcH, fallback.webcam);
+          target.game = normalizeCropRect({
+            x: Math.round(gmRel.x * target.srcW),
+            y: Math.round(gmRel.y * target.srcH),
+            w: Math.round(gmRel.w * target.srcW),
+            h: Math.round(gmRel.h * target.srcH),
+          }, target.srcW, target.srcH, fallback.game);
+        } else {
+          target.pendingRelativeLayout = {
+            wcRel,
+            gmRel,
+            outWebcamHeight: sourceItem.outWebcamHeight,
+            autoFitBottom: sourceItem.autoFitBottom,
+            gameZoom: sourceItem.gameZoom
+          };
+        }
+      });
+
+      renderQueueListUI();
+      showToast(`Crop & susunan berhasil disalin ke semua (${state.queue.length}) video!`, 'success');
+    }
+
+    function bulkApplyAutoObsToAll() {
+      if (state.queue.length === 0) return;
+      state.queue.forEach(item => {
+        delete item.pendingRelativeLayout;
+        if (item.metaLoaded) {
+          applyAutoObsPresetToItem(item, true);
+        } else {
+          item.hasCustomLayout = false;
+        }
+      });
+      renderQueueListUI();
+      showToast(`Auto-crop OBS diterapkan ke semua (${state.queue.length}) video!`, 'success');
+    }
+
+    function bulkApplyTrimToAll() {
+      if (state.queue.length === 0) return;
+      const mode = el.bulkTrimMode.value;
+      const secVal = Math.max(0.5, parseFloat(el.bulkTrimSeconds.value) || 15);
+
+      state.queue.forEach(item => {
+        item.hasCustomTrim = true;
+        if (item.metaLoaded) {
+          const dur = item.duration;
+          if (mode === 'last_n') {
+            item.trimEnd = dur;
+            item.trimStart = Math.max(0, dur - secVal);
+          } else if (mode === 'first_n') {
+            item.trimStart = 0;
+            item.trimEnd = Math.min(dur, secVal);
+          } else if (mode === 'trim_edges') {
+            const halfMax = Math.max(0, (dur - 0.5) / 2);
+            const cut = Math.min(secVal, halfMax);
+            item.trimStart = cut;
+            item.trimEnd = dur - cut;
+          }
+        } else {
+          item.pendingTrimRule = { mode, secVal };
+        }
+      });
+
+      const active = getActiveItem();
+      if (active && el.sourceVideo.readyState >= 2) {
+        el.sourceVideo.currentTime = active.trimStart;
+        updateTrimAndTimelineUI();
+        renderOutputFrame(el.sourceVideo, active);
+      }
+      renderQueueListUI();
+      showToast(`Bulk Trim diterapkan ke ${state.queue.length} video!`, 'success');
+    }
+
+    function bulkResetTrimAll() {
+      if (state.queue.length === 0) return;
+      state.queue.forEach(item => {
+        item.hasCustomTrim = false;
+        delete item.pendingTrimRule;
+        if (item.metaLoaded) {
+          item.trimStart = 0;
+          item.trimEnd = item.duration;
+        }
+      });
+      const active = getActiveItem();
+      if (active) {
+        updateTrimAndTimelineUI();
+      }
+      renderQueueListUI();
+      showToast('Durasi potongan semua video di-reset ke penuh.', 'info');
+    }
+
+    // =========================================================================
+    // TIMELINE & CROP BOX INTERACTIONS
+    // =========================================================================
+
+    function setupTimelineInteractions() {
+      let dragMode = null;
+
+      function timeFromClientX(clientX) {
+        const item = getActiveItem();
+        if (!item) return 0;
+        const rect = el.timelineTrack.getBoundingClientRect();
+        const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        return ratio * item.duration;
+      }
+
+      el.handleTrimStart.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        dragMode = 'start';
+      });
+
+      el.handleTrimEnd.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        dragMode = 'end';
+      });
+
+      el.timelineTrack.addEventListener('pointerdown', (e) => {
+        const item = getActiveItem();
+        if (!item || state.isExporting) return;
+        dragMode = 'playhead';
+        const t = timeFromClientX(e.clientX);
+        el.sourceVideo.currentTime = t;
+        updateTrimAndTimelineUI();
+        renderOutputFrame();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const item = getActiveItem();
+        if (!dragMode || !item || el.sourceVideo.readyState < 2) return;
+        const t = timeFromClientX(e.clientX);
+
+        if (dragMode === 'start') {
+          item.trimStart = clamp(t, 0, item.trimEnd - 0.2);
+          item.hasCustomTrim = true;
+          el.sourceVideo.currentTime = item.trimStart;
+        } else if (dragMode === 'end') {
+          item.trimEnd = clamp(t, item.trimStart + 0.2, item.duration);
+          item.hasCustomTrim = true;
+          el.sourceVideo.currentTime = item.trimEnd;
+        } else if (dragMode === 'playhead') {
+          el.sourceVideo.currentTime = t;
+        }
+
+        updateTrimAndTimelineUI();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (dragMode === 'start' || dragMode === 'end') {
+          renderQueueListUI(); // Perbarui durasi trim di kartu antrean
+        }
+        dragMode = null;
+      });
+    }
+
+    // Sinkronisasi frame video saat diputar menggunakan requestVideoFrameCallback + requestAnimationFrame
+    function scheduleVideoFrameRender() {
+      const video = el.sourceVideo;
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        const onVideoFrame = () => {
+          const item = getActiveItem();
+          if (!item || video.paused || video.ended || state.isExporting) return;
+          if (state.loopTrim && video.currentTime >= item.trimEnd) {
+            video.currentTime = item.trimStart;
+          }
+          updateTrimAndTimelineUI();
+          renderOutputFrame(video, item);
+          video.requestVideoFrameCallback(onVideoFrame);
+        };
+        video.requestVideoFrameCallback(onVideoFrame);
+      }
+    }
+
+    function animationLoop() {
+      const item = getActiveItem();
+      const video = el.sourceVideo;
+      if (item && video && video.readyState >= 2 && !video.paused && !video.ended && !state.isExporting) {
+        const cur = video.currentTime;
+        if (state.loopTrim && cur >= item.trimEnd) {
+          video.currentTime = item.trimStart;
+        }
+        updateTrimAndTimelineUI();
+        renderOutputFrame(video, item);
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    function setupInteractiveCropBoxes() {
+      let activeAction = null;
+
+      function getTargetRect(item, boxName) {
+        return boxName === 'webcam' ? item.webcam : item.game;
+      }
+
+      el.sourceStage.addEventListener('pointerdown', (e) => {
+        const item = getActiveItem();
+        if (!item || state.isExporting) return;
+        const handle = e.target.closest('.crop-handle');
+        const boxEl = e.target.closest('.crop-box');
+        if (!handle && !boxEl) return;
+
+        e.preventDefault();
+        const boxName = handle ? handle.dataset.box : (boxEl.id === 'webcamCropBox' ? 'webcam' : 'game');
+        const mode = handle ? 'resize' : 'move';
+        const dir = handle ? handle.dataset.dir : null;
+
+        activeAction = {
+          box: boxName,
+          mode,
+          dir,
+          startX: e.clientX,
+          startY: e.clientY,
+          origRect: { ...getTargetRect(item, boxName) }
+        };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const item = getActiveItem();
+        if (!activeAction || !item) return;
+        const dispW = el.sourceVideo.clientWidth;
+        const dispH = el.sourceVideo.clientHeight;
+        if (!dispW || !dispH) return;
+
+        const scaleX = item.srcW / dispW;
+        const scaleY = item.srcH / dispH;
+        const dx = (e.clientX - activeAction.startX) * scaleX;
+        const dy = (e.clientY - activeAction.startY) * scaleY;
+
+        const target = getTargetRect(item, activeAction.box);
+        const orig = activeAction.origRect;
+        const minSize = 60;
+
+        if (activeAction.mode === 'move') {
+          target.x = clamp(Math.round(orig.x + dx), 0, item.srcW - orig.w);
+          target.y = clamp(Math.round(orig.y + dy), 0, item.srcH - orig.h);
+        } else {
+          const dir = activeAction.dir;
+          let newX = orig.x, newY = orig.y, newW = orig.w, newH = orig.h;
+
+          if (dir.includes('e')) newW = clamp(Math.round(orig.w + dx), minSize, item.srcW - orig.x);
+          if (dir.includes('s')) newH = clamp(Math.round(orig.h + dy), minSize, item.srcH - orig.y);
+          if (dir.includes('w')) {
+            const shiftX = clamp(Math.round(dx), -orig.x, orig.w - minSize);
+            newX = orig.x + shiftX;
+            newW = orig.w - shiftX;
+          }
+          if (dir.includes('n')) {
+            const shiftY = clamp(Math.round(dy), -orig.y, orig.h - minSize);
+            newY = orig.y + shiftY;
+            newH = orig.h - shiftY;
+          }
+
+          target.x = newX;
+          target.y = newY;
+          target.w = newW;
+          target.h = newH;
+        }
+
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        updateOverlayBoxes();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      window.addEventListener('pointerup', () => {
+        activeAction = null;
+      });
+    }
+
+    // =========================================================================
+    // AUDIO & HARDWARE WEBCODECS MP4 RENDER ENGINE (SINGLE & BATCH)
+    // =========================================================================
+
+    async function encodeDecodedBufferToMuxer(audioBuffer, trimStart, trimEnd, muxer) {
+      if (typeof AudioEncoder === 'undefined' || !audioBuffer) return false;
+      try {
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = Math.min(2, audioBuffer.numberOfChannels);
+
+        const startSample = Math.max(0, Math.floor(trimStart * sampleRate));
+        const endSample = Math.min(audioBuffer.length, Math.floor(trimEnd * sampleRate));
+        const totalSamples = endSample - startSample;
+
+        if (totalSamples <= 0) return false;
+
+        let audioEncodeError = null;
+        const audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (e) => {
+            console.error('AudioEncoder error:', e);
+            audioEncodeError = e;
+          }
+        });
+
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: sampleRate,
+          numberOfChannels: numberOfChannels,
+          bitrate: 128_000
+        });
+
+        const chunkSize = 1024;
+        for (let offset = 0; offset < totalSamples; offset += chunkSize) {
+          if (state.cancelExport || audioEncodeError) break;
+          if (audioEncoder.encodeQueueSize > 16) {
+            await new Promise(r => setTimeout(r, 5));
+          }
+          const framesInChunk = Math.min(chunkSize, totalSamples - offset);
+          const planarData = new Float32Array(framesInChunk * numberOfChannels);
+
+          for (let ch = 0; ch < numberOfChannels; ch++) {
+            const channelData = audioBuffer.getChannelData(ch);
+            const slice = channelData.subarray(startSample + offset, startSample + offset + framesInChunk);
+            planarData.set(slice, ch * framesInChunk);
+          }
+
+          const timestampUs = Math.round((offset / sampleRate) * 1_000_000);
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate: sampleRate,
+            numberOfFrames: framesInChunk,
+            numberOfChannels: numberOfChannels,
+            timestamp: timestampUs,
+            data: planarData
+          });
+
+          audioEncoder.encode(audioData);
+          audioData.close();
+        }
+
+        await audioEncoder.flush();
+        audioEncoder.close();
+        return !audioEncodeError;
+      } catch (err) {
+        console.warn('Gagal melakukan encoding AudioBuffer ke AAC:', err);
+        return false;
+      }
+    }
+
+    async function captureAndEncodeFallbackStreamAudio(videoUrl, trimStart, trimEnd, muxer, sampleRate, numberOfChannels) {
+      if (typeof AudioEncoder === 'undefined' || typeof MediaStreamTrackProcessor === 'undefined') return false;
+      const clipDuration = trimEnd - trimStart;
+      if (clipDuration <= 0.05) return false;
+
+      const audioVideo = document.createElement('video');
+      audioVideo.src = videoUrl;
+      audioVideo.muted = false;
+      audioVideo.volume = 0.0001;
+      audioVideo.playsInline = true;
+      audioVideo.preload = 'auto';
+
+      try {
+        await new Promise((resolve, reject) => {
+          audioVideo.onloadedmetadata = resolve;
+          audioVideo.onerror = reject;
+        });
+
+        audioVideo.currentTime = trimStart;
+        await new Promise((resolve) => {
+          const onSeeked = () => {
+            audioVideo.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          audioVideo.addEventListener('seeked', onSeeked);
+        });
+
+        const stream = audioVideo.captureStream ? audioVideo.captureStream() : (audioVideo.mozCaptureStream ? audioVideo.mozCaptureStream() : null);
+        if (!stream) return false;
+
+        const audioTracks = stream.getAudioTracks();
+        if (!audioTracks || audioTracks.length === 0) return false;
+
+        const track = audioTracks[0];
+        const processor = new MediaStreamTrackProcessor({ track });
+        const reader = processor.readable.getReader();
+
+        let encoderConfigured = false;
+        let baseTimestampUs = null;
+        const maxDurationUs = Math.round(clipDuration * 1_000_000);
+
+        const audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (e) => console.error('Fallback AudioEncoder error:', e)
+        });
+
+        await audioVideo.play();
+
+        while (true) {
+          if (state.cancelExport || audioVideo.currentTime >= trimEnd || audioVideo.ended) {
+            break;
+          }
+          const { value: audioData, done } = await reader.read();
+          if (done || !audioData) break;
+
+          if (!encoderConfigured) {
+            audioEncoder.configure({
+              codec: 'mp4a.40.2',
+              sampleRate: audioData.sampleRate || sampleRate,
+              numberOfChannels: Math.min(2, audioData.numberOfChannels || numberOfChannels),
+              bitrate: 128_000
+            });
+            encoderConfigured = true;
+          }
+
+          if (baseTimestampUs === null) {
+            baseTimestampUs = audioData.timestamp;
+          }
+
+          const relTimestampUs = Math.max(0, audioData.timestamp - baseTimestampUs);
+          if (relTimestampUs > maxDurationUs) {
+            audioData.close();
+            break;
+          }
+
+          const numChannels = Math.min(2, audioData.numberOfChannels);
+          const numFrames = audioData.numberOfFrames;
+          const planar = new Float32Array(numFrames * numChannels);
+          for (let ch = 0; ch < numChannels; ch++) {
+            const sub = planar.subarray(ch * numFrames, (ch + 1) * numFrames);
+            audioData.copyTo(sub, { planeIndex: ch, format: 'f32-planar' });
+          }
+
+          const normData = new AudioData({
+            format: 'f32-planar',
+            sampleRate: audioData.sampleRate,
+            numberOfFrames: numFrames,
+            numberOfChannels: numChannels,
+            timestamp: relTimestampUs,
+            data: planar
+          });
+
+          audioEncoder.encode(normData);
+          normData.close();
+          audioData.close();
+        }
+
+        audioVideo.pause();
+        try { reader.cancel(); } catch (e) {}
+        track.stop();
+
+        if (encoderConfigured) {
+          await audioEncoder.flush();
+        }
+        audioEncoder.close();
+        audioVideo.src = '';
+        return encoderConfigured;
+      } catch (err) {
+        console.warn('Fallback stream audio gagal:', err);
+        audioVideo.pause();
+        audioVideo.src = '';
+        return false;
+      }
+    }
+
+    /**
+     * Render 1 Video Item menjadi Blob MP4 (720x1080) secara offline frame-by-frame
+     */
+    async function renderVideoItemToMp4Blob(item, fps, bitrate, onProgress) {
+      await ensureItemMetadataLoaded(item);
+
+      const clipDuration = item.trimEnd - item.trimStart;
+      if (clipDuration < 0.2) {
+        throw new Error(`Durasi potongan "${item.baseName}" terlalu pendek (< 0.2 dtk).`);
+      }
+
+      const totalFrames = Math.max(1, Math.ceil(clipDuration * fps));
+      const frameDurationUs = Math.round(1_000_000 / fps);
+
+      const renderVideo = document.createElement('video');
+      renderVideo.src = item.videoUrl;
+      renderVideo.muted = true;
+      renderVideo.playsInline = true;
+      renderVideo.preload = 'auto';
+
+      await new Promise((resolve, reject) => {
+        renderVideo.onloadeddata = resolve;
+        renderVideo.onerror = () => reject(new Error(`Gagal memuat video "${item.baseName}"`));
+      });
+
+      const renderCanvas = document.createElement('canvas');
+      renderCanvas.width = OUT_W;
+      renderCanvas.height = OUT_H;
+      const renderCtx = renderCanvas.getContext('2d', { alpha: false });
+
+      let decodedAudioBuffer = null;
+      let hasAudioTrack = false;
+      let sampleRate = 48000;
+      let numberOfChannels = 2;
+
+      if (typeof AudioEncoder !== 'undefined') {
+        onProgress(0, 0, totalFrames, `Membaca trek audio "${item.baseName}"...`);
+        try {
+          const arrayBuf = await item.file.arrayBuffer();
+          const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          decodedAudioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+          sampleRate = decodedAudioBuffer.sampleRate;
+          numberOfChannels = Math.min(2, decodedAudioBuffer.numberOfChannels);
+          hasAudioTrack = decodedAudioBuffer.length > 0;
+          await audioCtx.close();
+        } catch (errDecode) {
+          if (typeof MediaStreamTrackProcessor !== 'undefined') {
+            hasAudioTrack = true;
+          }
+        }
+      }
+
+      const muxerOptions = {
+        target: new Mp4Muxer.ArrayBufferTarget(),
+        video: {
+          codec: 'avc',
+          width: OUT_W,
+          height: OUT_H
+        },
+        fastStart: 'in-memory'
+      };
+
+      if (hasAudioTrack) {
+        muxerOptions.audio = {
+          codec: 'aac',
+          sampleRate: sampleRate,
+          numberOfChannels: numberOfChannels
+        };
+      }
+
+      const muxer = new Mp4Muxer.Muxer(muxerOptions);
+
+      let encoderError = null;
+      const videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (e) => {
+          console.error('VideoEncoder error:', e);
+          encoderError = e;
+        }
+      });
+
+      const codecCandidates = ['avc1.64002a', 'avc1.4d002a', 'avc1.42002a'];
+      let configuredCodec = codecCandidates[0];
+      for (const c of codecCandidates) {
+        const support = await VideoEncoder.isConfigSupported({
+          codec: c,
+          width: OUT_W,
+          height: OUT_H,
+          bitrate: bitrate,
+          framerate: fps
+        });
+        if (support.supported) {
+          configuredCodec = c;
+          break;
+        }
+      }
+
+      videoEncoder.configure({
+        codec: configuredCodec,
+        width: OUT_W,
+        height: OUT_H,
+        bitrate: bitrate,
+        framerate: fps
+      });
+
+      const seekRenderVideo = (targetTime) => new Promise((resolve) => {
+        const clampedTime = clamp(targetTime, 0, Math.max(0, item.duration - 0.005));
+        if (Math.abs(renderVideo.currentTime - clampedTime) < 0.001) {
+          resolve();
+          return;
+        }
+        const onSeeked = () => {
+          renderVideo.removeEventListener('seeked', onSeeked);
+          resolve();
+        };
+        renderVideo.addEventListener('seeked', onSeeked);
+        renderVideo.currentTime = clampedTime;
+      });
+
+      for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+        if (state.cancelExport || encoderError) break;
+
+        if (videoEncoder.encodeQueueSize > 8) {
+          await new Promise(r => setTimeout(r, 15));
+        }
+
+        const targetTime = item.trimStart + (frameIdx / fps);
+        await seekRenderVideo(targetTime);
+
+        renderOutputFrameToContext(renderCtx, renderVideo, item);
+
+        const timestampUs = frameIdx * frameDurationUs;
+        const videoFrame = new VideoFrame(renderCanvas, {
+          timestamp: timestampUs,
+          duration: frameDurationUs
+        });
+
+        const isKeyFrame = frameIdx % fps === 0;
+        videoEncoder.encode(videoFrame, { keyFrame: isKeyFrame });
+        videoFrame.close();
+
+        if (frameIdx % 2 === 0 || frameIdx === totalFrames - 1) {
+          const pct = Math.min(92, Math.round(((frameIdx + 1) / totalFrames) * 92));
+          onProgress(pct, frameIdx + 1, totalFrames, `Merender "${item.baseName}" (${fps} FPS)...`);
+        }
+      }
+
+      if (state.cancelExport || encoderError) {
+        try { videoEncoder.close(); } catch (e) {}
+        renderVideo.src = '';
+        if (encoderError) throw encoderError;
+        return null;
+      }
+
+      onProgress(94, totalFrames, totalFrames, `Menyelesaikan frame "${item.baseName}"...`);
+      await videoEncoder.flush();
+      videoEncoder.close();
+
+      let audioSuccess = false;
+      if (hasAudioTrack) {
+        onProgress(96, totalFrames, totalFrames, `Menyinkronkan audio AAC...`);
+        if (decodedAudioBuffer) {
+          audioSuccess = await encodeDecodedBufferToMuxer(decodedAudioBuffer, item.trimStart, item.trimEnd, muxer);
+        } else {
+          audioSuccess = await captureAndEncodeFallbackStreamAudio(item.videoUrl, item.trimStart, item.trimEnd, muxer, sampleRate, numberOfChannels);
+        }
+      }
+
+      onProgress(99, totalFrames, totalFrames, `Membungkus MP4 FastStart...`);
+      muxer.finalize();
+      const { buffer } = muxer.target;
+      renderVideo.src = '';
+
+      const blob = new Blob([buffer], { type: 'video/mp4' });
+      return { blob, audioSuccess };
+    }
+
+    function triggerBrowserDownload(blob, filename) {
+      const downloadUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 10000);
+    }
+
+    async function saveBlobToDirectory(dirHandle, filename, blob) {
+      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    }
+
+    /**
+     * Eksekusi Render Batch / Single
+     * @param {Array} itemsToExport - Daftar item video yang akan dirender
+     */
+    async function runBatchExport(itemsToExport) {
+      if (!itemsToExport || itemsToExport.length === 0 || state.isExporting) return;
+
+      if (typeof VideoEncoder === 'undefined' || typeof Mp4Muxer === 'undefined') {
+        showToast('Browser ini belum mendukung WebCodecs H.264. Gunakan Chrome / Edge terbaru.', 'error');
+        return;
+      }
+
+      const isMulti = itemsToExport.length > 1;
+      const saveModeEl = document.querySelector('input[name="exportSaveMode"]:checked');
+      const saveMode = saveModeEl ? saveModeEl.value : 'download';
+
+      let dirHandle = null;
+      if (saveMode === 'folder') {
+        if (typeof window.showDirectoryPicker === 'function') {
+          try {
+            dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          } catch (err) {
+            if (err && err.name === 'AbortError') {
+              showToast('Pemilihan folder dibatalkan.', 'warn');
+              return;
+            }
+            showToast('Gagal mengakses folder, beralih ke Auto Download.', 'warn');
+          }
+        } else {
+          showToast('Browser ini tidak mendukung pilih folder langsung. Menggunakan Auto Download.', 'warn');
+        }
+      }
+
+      state.isExporting = true;
+      state.cancelExport = false;
+
+      el.sourceVideo.pause();
+      updatePlayPauseIcons(false);
+
+      el.btnBatchExport.disabled = true;
+      el.btnExportSingle.disabled = true;
+      el.btnBatchExportLabel.textContent = isMulti ? 'MERENDER BATCH...' : 'MERENDER MP4...';
+      el.exportProgressBox.classList.remove('hidden');
+
+      if (isMulti) {
+        el.batchOverallRow.classList.remove('hidden');
+      } else {
+        el.batchOverallRow.classList.add('hidden');
+      }
+
+      const fps = Number(el.selectFps.value) || 60;
+      const bitrate = Number(el.selectBitrate.value) || 12_000_000;
+      const usedFilenames = new Set();
+      let successCount = 0;
+
+      for (let i = 0; i < itemsToExport.length; i++) {
+        if (state.cancelExport) break;
+
+        const item = itemsToExport[i];
+        item.status = 'rendering';
+        renderQueueListUI();
+
+        if (isMulti) {
+          const overallPct = Math.round((i / itemsToExport.length) * 100);
+          el.batchOverallText.textContent = `Batch: Video ${i + 1} dari ${itemsToExport.length}`;
+          el.batchOverallPercent.textContent = `${overallPct}%`;
+          el.batchOverallBar.style.width = `${overallPct}%`;
+        }
+
+        try {
+          const result = await renderVideoItemToMp4Blob(
+            item,
+            fps,
+            bitrate,
+            (pct, curFrame, totalFrames, statusMsg) => {
+              el.exportProgressBar.style.width = `${pct}%`;
+              el.exportPercentText.textContent = `${pct}%`;
+              el.exportFrameCountText.textContent = `Frame ${curFrame} / ${totalFrames}`;
+              el.exportStatusText.textContent = statusMsg;
+
+              if (isMulti) {
+                const combinedPct = Math.min(99, Math.round(((i + pct / 100) / itemsToExport.length) * 100));
+                el.batchOverallPercent.textContent = `${combinedPct}%`;
+                el.batchOverallBar.style.width = `${combinedPct}%`;
+              }
+            }
+          );
+
+          if (!result || state.cancelExport) {
+            item.status = 'ready';
+            renderQueueListUI();
+            break;
+          }
+
+          // Pastikan nama file unik jika ada nama video kembar di antrean
+          let outName = `${item.baseName}_720x1080_${fps}fps.mp4`;
+          let counter = 2;
+          while (usedFilenames.has(outName)) {
+            outName = `${item.baseName}_720x1080_${fps}fps_(${counter}).mp4`;
+            counter++;
+          }
+          usedFilenames.add(outName);
+
+          if (dirHandle) {
+            await saveBlobToDirectory(dirHandle, outName, result.blob);
+          } else {
+            triggerBrowserDownload(result.blob, outName);
+            // Jeda singkat antar download agar browser tidak memblokir multiple downloads
+            if (isMulti && i < itemsToExport.length - 1) {
+              await new Promise(r => setTimeout(r, 450));
+            }
+          }
+
+          item.status = 'done';
+          successCount++;
+          renderQueueListUI();
+
+          if (!isMulti) {
+            const sizeMb = (result.blob.size / (1024 * 1024)).toFixed(1);
+            el.exportProgressBar.style.width = '100%';
+            el.exportPercentText.textContent = '100%';
+            el.exportStatusText.textContent = `Selesai! (${sizeMb} MB • ${result.audioSuccess ? 'Video + Audio' : 'Video'})`;
+            showToast(`Export MP4 "${outName}" selesai (${sizeMb} MB)!`, 'success');
+          }
+        } catch (err) {
+          console.error(`Gagal merender ${item.baseName}:`, err);
+          item.status = 'error';
+          renderQueueListUI();
+          showToast(`Gagal merender "${item.baseName}": ${err.message}`, 'error');
+        }
+      }
+
+      state.isExporting = false;
+      updateBatchButtonsUI();
+
+      if (state.cancelExport) {
+        el.exportStatusText.textContent = 'Render dibatalkan.';
+        showToast(`Render dibatalkan (${successCount} video berhasil disimpan).`, 'warn');
+      } else if (isMulti) {
+        el.batchOverallPercent.textContent = '100%';
+        el.batchOverallBar.style.width = '100%';
+        el.exportProgressBar.style.width = '100%';
+        el.exportPercentText.textContent = '100%';
+        el.exportStatusText.textContent = `Selesai! ${successCount} dari ${itemsToExport.length} video ter-export.`;
+        showToast(
+          dirHandle
+            ? `Batch Export selesai! ${successCount} file MP4 tersimpan ke folder pilihan.`
+            : `Batch Export selesai! ${successCount} file MP4 berhasil diunduh.`,
+          'success'
+        );
+      }
+    }
+
+    function updatePlayPauseIcons(isPlaying) {
+      if (isPlaying) {
+        el.iconPlay.classList.add('hidden');
+        el.iconPause.classList.remove('hidden');
+      } else {
+        el.iconPlay.classList.remove('hidden');
+        el.iconPause.classList.add('hidden');
+      }
+    }
+
+    function initEvents() {
+      // Upload banyak file via input & dropzone
+      el.videoInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleMultipleVideoFiles(e.target.files);
+          e.target.value = '';
+        }
+      });
+
+      el.btnAddMoreVideos.addEventListener('click', () => el.videoInput.click());
+      el.dropzoneArea.addEventListener('click', () => el.videoInput.click());
+
+      el.dropzoneArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.add('border-emerald-400', 'bg-studio-card');
+      });
+      el.dropzoneArea.addEventListener('dragleave', () => {
+        el.dropzoneArea.classList.remove('border-emerald-400', 'bg-studio-card');
+      });
+      el.dropzoneArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.remove('border-emerald-400', 'bg-studio-card');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleMultipleVideoFiles(e.dataTransfer.files);
+        }
+      });
+
+      // Drag & drop langsung ke workspace juga didukung untuk menambah video ke antrean
+      el.workspaceView.addEventListener('dragover', (e) => e.preventDefault());
+      el.workspaceView.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (!state.isExporting && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleMultipleVideoFiles(e.dataTransfer.files);
+        }
+      });
+
+      // Queue Selection Controls
+      el.btnSelectAllQueue.addEventListener('click', () => {
+        state.queue.forEach(item => item.selected = true);
+        renderQueueListUI();
+      });
+      el.btnDeselectAllQueue.addEventListener('click', () => {
+        state.queue.forEach(item => item.selected = false);
+        renderQueueListUI();
+      });
+      el.btnClearQueue.addEventListener('click', clearAllQueue);
+
+      // Bulk Edit Controls
+      el.btnBulkApplyLayout.addEventListener('click', bulkApplyActiveLayoutToAll);
+      el.btnBulkAutoObs.addEventListener('click', bulkApplyAutoObsToAll);
+      el.btnApplyBulkTrim.addEventListener('click', bulkApplyTrimToAll);
+      el.btnBulkResetTrim.addEventListener('click', bulkResetTrimAll);
+
+      // Single Item Preset Controls
+      el.btnAutoPreset.addEventListener('click', () => applyAutoObsPresetToItem(getActiveItem(), false));
+      el.btnSavePreset.addEventListener('click', savePresetToStorage);
+      el.btnLoadPreset.addEventListener('click', () => loadPresetFromStorage(false));
+
+      // Playback & Loop
+      el.btnPlayPause.addEventListener('click', async () => {
+        const item = getActiveItem();
+        const video = el.sourceVideo;
+        if (!item || state.isExporting) return;
+
+        if (video.paused || video.ended) {
+          if (video.readyState < 2) {
+            showToast('Video sedang memuat frame pertama, tunggu sebentar...', 'info');
+            return;
+          }
+          if (video.currentTime < item.trimStart || video.currentTime >= item.trimEnd - 0.05) {
+            video.currentTime = item.trimStart;
+          }
+          try {
+            await video.play();
+            updatePlayPauseIcons(true);
+            scheduleVideoFrameRender();
+          } catch (err) {
+            console.warn('Playback gagal dimulai:', err);
+            updatePlayPauseIcons(false);
+            showToast('Gagal memutar video. Coba klik sekali lagi pada tombol Play.', 'warn');
+          }
+        } else {
+          video.pause();
+          updatePlayPauseIcons(false);
+        }
+      });
+
+      el.btnMuteToggle.addEventListener('click', () => {
+        el.sourceVideo.muted = !el.sourceVideo.muted;
+        el.iconMuted.classList.toggle('hidden', !el.sourceVideo.muted);
+        el.iconUnmuted.classList.toggle('hidden', el.sourceVideo.muted);
+      });
+
+      el.toggleLoopTrim.addEventListener('change', (e) => {
+        state.loopTrim = e.target.checked;
+      });
+
+      // Trim Controls (Buttons + Direct Timecode Inputs)
+      el.btnSetTrimStart.addEventListener('click', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.trimStart = clamp(el.sourceVideo.currentTime, 0, item.trimEnd - 0.2);
+        item.hasCustomTrim = true;
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+        showToast(`Mulai potongan diset: ${formatTime(item.trimStart)}`, 'info');
+      });
+
+      el.btnSetTrimEnd.addEventListener('click', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.trimEnd = clamp(el.sourceVideo.currentTime, item.trimStart + 0.2, item.duration);
+        item.hasCustomTrim = true;
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+        showToast(`Selesai potongan diset: ${formatTime(item.trimEnd)}`, 'info');
+      });
+
+      el.btnResetTrim.addEventListener('click', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.trimStart = 0;
+        item.trimEnd = item.duration;
+        item.hasCustomTrim = false;
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+        showToast('Durasi potongan di-reset ke penuh.', 'info');
+      });
+
+      el.inputTrimStart.addEventListener('change', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        const parsed = parseTimecode(el.inputTrimStart.value);
+        if (!isNaN(parsed)) {
+          item.trimStart = clamp(parsed, 0, item.trimEnd - 0.2);
+          item.hasCustomTrim = true;
+          el.sourceVideo.currentTime = item.trimStart;
+        }
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+      });
+
+      el.inputTrimEnd.addEventListener('change', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        const parsed = parseTimecode(el.inputTrimEnd.value);
+        if (!isNaN(parsed)) {
+          item.trimEnd = clamp(parsed, item.trimStart + 0.2, item.duration);
+          item.hasCustomTrim = true;
+          el.sourceVideo.currentTime = item.trimEnd;
+        }
+        updateTrimAndTimelineUI();
+        renderQueueListUI();
+      });
+
+      // Layout Split & Auto-Fit Bottom
+      el.sliderSplitHeight.addEventListener('input', (e) => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.outWebcamHeight = parseInt(e.target.value, 10);
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      el.toggleAutoFitBottom.addEventListener('change', (e) => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.autoFitBottom = e.target.checked;
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      // Gameplay Zoom
+      el.sliderGameZoom.addEventListener('input', (e) => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.gameZoom = parseFloat(e.target.value);
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        updateOverlayBoxes();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      // Center X Helpers
+      el.btnCenterWebcamX.addEventListener('click', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.webcam.x = Math.round((item.srcW - item.webcam.w) / 2);
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        updateOverlayBoxes();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      el.btnCenterGameX.addEventListener('click', () => {
+        const item = getActiveItem();
+        if (!item) return;
+        item.game.x = Math.round((item.srcW - item.game.w) / 2);
+        item.hasCustomLayout = true;
+        syncInputsFromState();
+        updateOverlayBoxes();
+        renderOutputFrame(el.sourceVideo, item);
+      });
+
+      // Numeric Coordinate Inputs
+      const bindNumberInput = (inputEl, boxKey, prop) => {
+        inputEl.addEventListener('change', () => {
+          const item = getActiveItem();
+          if (!item) return;
+          const val = parseInt(inputEl.value, 10);
+          if (!isNaN(val)) {
+            item[boxKey][prop] = val;
+            item.hasCustomLayout = true;
+            syncInputsFromState();
+            updateOverlayBoxes();
+            renderOutputFrame(el.sourceVideo, item);
+          }
+        });
+      };
+
+      bindNumberInput(el.wcX, 'webcam', 'x');
+      bindNumberInput(el.wcY, 'webcam', 'y');
+      bindNumberInput(el.wcW, 'webcam', 'w');
+      bindNumberInput(el.wcH, 'webcam', 'h');
+
+      bindNumberInput(el.gmX, 'game', 'x');
+      bindNumberInput(el.gmY, 'game', 'y');
+      bindNumberInput(el.gmW, 'game', 'w');
+      bindNumberInput(el.gmH, 'game', 'h');
+
+      // Export Settings & Actions
+      el.selectFps.addEventListener('change', (e) => {
+        state.targetFps = Number(e.target.value);
+      });
+      el.selectBitrate.addEventListener('change', (e) => {
+        state.targetBitrate = Number(e.target.value);
+      });
+
+      el.btnBatchExport.addEventListener('click', () => {
+        const selectedItems = state.queue.filter(i => i.selected);
+        runBatchExport(selectedItems);
+      });
+
+      el.btnExportSingle.addEventListener('click', () => {
+        const active = getActiveItem();
+        if (active) runBatchExport([active]);
+      });
+
+      el.btnCancelExport.addEventListener('click', () => {
+        state.cancelExport = true;
+      });
+
+      window.addEventListener('resize', updateOverlayBoxes);
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (!getActiveItem() || state.isExporting) return;
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          el.btnPlayPause.click();
+        } else if (e.key === 'i' || e.key === 'I') {
+          e.preventDefault();
+          el.btnSetTrimStart.click();
+        } else if (e.key === 'o' || e.key === 'O') {
+          e.preventDefault();
+          el.btnSetTrimEnd.click();
+        }
+      });
+    }
+
+    window.onload = function () {
+      if (typeof VideoEncoder === 'undefined') {
+        el.codecSupportNotice.textContent = 'Peringatan: Browser ini tidak mendukung WebCodecs MP4. Gunakan Chrome / Edge terbaru.';
+        el.codecSupportNotice.classList.replace('text-slate-400', 'text-amber-400');
+      }
+      if (typeof window.showDirectoryPicker !== 'function') {
+        el.folderModeLabel.classList.add('opacity-50');
+        el.folderModeLabel.title = 'Tidak didukung di browser ini (gunakan Chrome / Edge desktop)';
+      }
+      initEvents();
+      setupInteractiveCropBoxes();
+      setupTimelineInteractions();
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>

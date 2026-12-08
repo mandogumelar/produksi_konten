@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OptimaVid — Kompresor Video Lokal H.264 WebCodecs</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            optima: {
+              bg: '#080a0e',
+              panel: '#0f131b',
+              card: '#151b26',
+              border: '#232c3d',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    input[type="number"], input[type="text"], select {
+      user-select: text;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080a0e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273246;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3a4a68;
+    }
+
+    /* Custom Sliders */
+    input[type="range"].optima-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].optima-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #222b3c;
+    }
+    input[type="range"].optima-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #ffffff;
+      margin-top: -4.5px;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].optima-slider.cyan-thumb::-webkit-slider-thumb {
+      background: #06b6d4;
+    }
+    input[type="range"].optima-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    .studio-grid-bg {
+      background-color: #06080c;
+      background-image: radial-gradient(#1a2232 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .timeline-track {
+      position: relative;
+      height: 28px;
+      background: #131823;
+      border: 1px solid #253044;
+      border-radius: 8px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .timeline-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      background: linear-gradient(90deg, rgba(6,182,212,0.28), rgba(16,185,129,0.34));
+      border-right: 2px solid #10b981;
+      border-radius: 7px 0 0 7px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-optima-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Toast Stack -->
+  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="h-14 bg-optima-panel border-b border-optima-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">OptimaVid</h1>
+          <span class="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">LOCAL WEBCODECS COMPRESSOR</span>
+          <span id="hwStatusBadge" class="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            H.264 Hardware Siap
+          </span>
+        </div>
+        <p id="headerMetaText" class="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-lg">Kompresi video lokal tanpa upload server • 0% FPS drop • MP4 FastStart</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <label for="videoInput" class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 text-slate-950 shadow-md shadow-emerald-500/20 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span id="uploadBtnLabel">Pilih Video</span>
+      </label>
+      <input id="videoInput" type="file" accept="video/*,.mkv,.mov,.webm,.mp4" class="hidden" />
+    </div>
+  </header>
+
+  <!-- Initial Dropzone State -->
+  <main id="dropzoneView" class="flex-1 flex items-center justify-center p-6">
+    <div id="dropzoneArea" class="w-full max-w-2xl rounded-2xl border-2 border-dashed border-optima-border hover:border-emerald-500/60 bg-optima-panel/75 p-8 sm:p-12 text-center transition cursor-pointer group">
+      <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-optima-card border border-optima-border group-hover:border-emerald-500/40 flex items-center justify-center shadow-xl transition">
+        <svg class="w-8 h-8 text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-white mb-2">Drag & Drop Video untuk Dikompres Lokal</h2>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto mb-6 leading-relaxed">
+        Kecilkan ukuran file <span class="text-white font-medium">MP4 / MOV / MKV / WebM</span> dari ratusan MB menjadi puluhan MB tanpa patah-patah. Menggunakan mesin <span class="text-cyan-400 font-mono">WebCodecs Frame-by-Frame</span> yang sama dengan StudioCut agar video tetap mulus 60FPS dan lancar di-seek di laptop maupun HP.
+      </p>
+      <div class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 group-hover:brightness-110 transition">
+        <span>Pilih File Video</span>
+      </div>
+      <div id="codecDropNotice" class="mt-4 text-[11px] font-mono text-slate-400">
+        100% Diproses di Perangkat • H.264 AVC + AAC 48kHz Stereo • FastStart MP4
+      </div>
+    </div>
+  </main>
+
+  <!-- Main Workspace -->
+  <main id="workspaceView" class="hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT & CENTER: Video Preview Player + Spec Comparison Cards -->
+    <section class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-optima-border">
+
+      <!-- Comparison Banner (Original vs Target Specs) -->
+      <div class="bg-optima-panel/80 border-b border-optima-border p-3 sm:px-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <!-- Original File Specs -->
+        <div class="bg-optima-card rounded-xl border border-optima-border p-2.5 flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">File Asli</span>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="origSizeBadge" class="text-base font-extrabold font-mono text-white">0.0 MB</span>
+              <span id="origBitrateBadge" class="text-[11px] font-mono text-slate-400">(~0.0 Mbps)</span>
+            </div>
+            <p id="origSpecsText" class="text-[11px] font-mono text-slate-400 mt-0.5">1920×1080 • 00:00.0</p>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 font-mono text-[10px] border border-slate-700 shrink-0">SOURCE</span>
+        </div>
+
+        <!-- Estimated Target Specs -->
+        <div class="bg-gradient-to-r from-optima-card to-emerald-950/30 rounded-xl border border-emerald-500/40 p-2.5 flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-mono uppercase tracking-wider text-emerald-400 block">Estimasi Hasil Kompres</span>
+            <div class="flex items-baseline gap-2 mt-0.5">
+              <span id="estSizeBadge" class="text-base font-extrabold font-mono text-emerald-300">~0.0 MB</span>
+              <span id="estSavingsBadge" class="text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300">-0%</span>
+            </div>
+            <p id="estSpecsText" class="text-[11px] font-mono text-cyan-300 mt-0.5">720×1080 • 60 FPS • 5.0 Mbps</p>
+          </div>
+          <span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-mono text-[10px] border border-emerald-500/30 shrink-0">TARGET MP4</span>
+        </div>
+      </div>
+
+      <!-- Video Preview Stage -->
+      <div class="flex-1 studio-grid-bg flex items-center justify-center p-3 sm:p-5 overflow-hidden relative min-h-[300px]">
+        <div class="relative inline-flex items-center justify-center max-w-full max-h-[calc(100vh-17.5rem)] rounded-xl overflow-hidden shadow-2xl border border-slate-700/80 bg-black">
+          <video id="previewVideo" playsinline loop muted class="block max-w-full max-h-[calc(100vh-17.5rem)] w-auto h-auto"></video>
+          <div id="scalePreviewBadge" class="absolute top-2.5 left-2.5 px-2 py-1 rounded-lg bg-black/75 backdrop-blur border border-white/15 text-[10px] font-mono text-cyan-300 pointer-events-none">
+            Output: 720×1080 (100%)
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Playback & Timeline Bar -->
+      <div class="bg-optima-panel border-t border-optima-border p-3 sm:px-5 space-y-2">
+        <div class="flex items-center gap-2.5">
+          <button id="btnPlayPause" class="w-9 h-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shadow transition shrink-0" title="Putar / Jeda (Spasi)">
+            <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+
+          <button id="btnMuteToggle" class="w-9 h-9 rounded-lg bg-optima-card hover:bg-slate-800 text-slate-200 border border-optima-border flex items-center justify-center transition shrink-0" title="Suara Pratinjau">
+            <svg id="iconMuted" class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+            <svg id="iconUnmuted" class="w-4 h-4 text-emerald-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+          </button>
+
+          <div id="timelineTrack" class="timeline-track flex-1">
+            <div id="timelineFill" class="timeline-fill" style="width: 0%;"></div>
+          </div>
+
+          <div class="font-mono text-xs bg-optima-card px-2.5 py-1.5 rounded-lg border border-optima-border shrink-0">
+            <span id="currentTimeText" class="text-white font-semibold">00:00.0</span>
+            <span class="text-slate-500 mx-1">/</span>
+            <span id="totalDurationText" class="text-slate-400">00:00.0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: Presets, Smart Size/Bitrate Calculator, Resolution/FPS & Export MP4 -->
+    <aside class="w-full lg:w-[395px] xl:w-[420px] bg-optima-panel flex flex-col lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-3.5 space-y-3.5">
+
+        <!-- TOP PROMINENT EXPORT CARD -->
+        <div class="bg-gradient-to-b from-slate-900 to-optima-card rounded-xl border border-emerald-500/40 p-3.5 space-y-3 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Kompres & Export MP4
+            </h3>
+            <span id="summaryRatioPill" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Hemat ~0%</span>
+          </div>
+
+          <!-- Progress Box (Visible during render) -->
+          <div id="exportProgressBox" class="hidden space-y-1.5 bg-optima-bg p-2.5 rounded-lg border border-cyan-500/35">
+            <div class="flex justify-between items-center text-[11px]">
+              <span id="exportStatusText" class="text-cyan-300 font-medium">Merender frame...</span>
+              <span id="exportPercentText" class="font-mono text-white font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="exportProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between items-center pt-1">
+              <span id="exportFrameCountText" class="text-[10px] font-mono text-slate-400">Frame 0 / 0 • ETA --</span>
+              <button id="btnCancelExport" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 transition">
+                Batalkan
+              </button>
+            </div>
+          </div>
+
+          <!-- Final Result Download Banner (Visible after completion) -->
+          <div id="completedResultBox" class="hidden bg-emerald-500/10 border border-emerald-500/40 rounded-lg p-2.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-emerald-300">Kompresi Selesai!</span>
+              <span id="finalSizeSummary" class="font-mono font-bold text-white">100 MB → 22.4 MB (-78%)</span>
+            </div>
+            <button id="btnDownloadAgain" class="w-full py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+              <span>Unduh Ulang File MP4</span>
+            </button>
+          </div>
+
+          <button id="btnCompressExport" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:brightness-110 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+            </svg>
+            <span id="btnCompressLabel">KOMPRES SEKARANG (.MP4)</span>
+          </button>
+        </div>
+
+        <!-- 1-Click Compression Preset Cards -->
+        <div class="bg-optima-card rounded-xl border border-optima-border p-3 space-y-2">
+          <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            Preset Kompresi Cepat
+          </h3>
+
+          <div class="grid grid-cols-2 gap-2" id="presetCardsGrid">
+            <button data-preset="wa_light" class="preset-card text-left p-2.5 rounded-xl border border-optima-border bg-optima-bg hover:border-slate-600 transition">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-bold text-amber-300">Hemat Kuota / WA</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300">2.5 Mbps</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">Cap 720p • 30 FPS • Super ringan kirim WA</p>
+            </button>
+
+            <button data-preset="sosmed_sharp" class="preset-card text-left p-2.5 rounded-xl border border-emerald-400 bg-emerald-500/15 transition">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-bold text-emerald-300">Sosmed Tajam</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300">5.0 Mbps</span>
+              </div>
+              <p class="text-[10px] text-slate-300 leading-snug">Resolusi Asli • 60 FPS • Pas Reels/Shorts</p>
+            </button>
+
+            <button data-preset="archive_clean" class="preset-card text-left p-2.5 rounded-xl border border-optima-border bg-optima-bg hover:border-slate-600 transition">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-bold text-cyan-300">Arsip Jernih</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300">8.0 Mbps</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">Resolusi Asli • 60 FPS • Nyaris tanpa turun</p>
+            </button>
+
+            <button data-preset="custom" class="preset-card text-left p-2.5 rounded-xl border border-optima-border bg-optima-bg hover:border-slate-600 transition">
+              <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-bold text-purple-300">Custom Manual</span>
+                <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-300">BEBAS</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-snug">Atur target MB atau bitrate secara manual</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- Smart Bitrate & Target Size Calculator -->
+        <div class="bg-optima-card rounded-xl border border-optima-border p-3 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              Target Ukuran & Bitrate Video
+            </h3>
+            <span id="qualityGradeBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Kualitas Tinggi</span>
+          </div>
+
+          <!-- Video Bitrate Slider -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Bitrate Video</span>
+              <span id="bitrateValLabel" class="font-mono font-bold text-emerald-300">5.0 Mbps</span>
+            </div>
+            <input id="sliderBitrate" type="range" min="1.0" max="16.0" step="0.5" value="5.0" class="optima-slider w-full" />
+            <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-0.5">
+              <span>1.0 Mbps (Kecil)</span>
+              <span>8.0 Mbps</span>
+              <span>16.0 Mbps (Ultra)</span>
+            </div>
+          </div>
+
+          <!-- Target File Size (MB) Slider (Synchronized with Bitrate) -->
+          <div class="pt-2 border-t border-optima-border/70">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Atau Kunci Target Ukuran File</span>
+              <span id="targetMbValLabel" class="font-mono font-bold text-cyan-300">~15.0 MB</span>
+            </div>
+            <input id="sliderTargetMb" type="range" min="2" max="150" step="1" value="15" class="optima-slider cyan-thumb w-full" />
+            <p class="text-[10px] text-slate-400 mt-1">Menggeser target MB akan menghitung otomatis bitrate optimal sesuai durasi video.</p>
+          </div>
+        </div>
+
+        <!-- Resolution Scale, FPS & Audio Settings -->
+        <div class="bg-optima-card rounded-xl border border-optima-border p-3 space-y-2.5">
+          <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            Resolusi, Frame Rate & Audio
+          </h3>
+
+          <div class="space-y-2">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Skala Resolusi Output (Otomatis Genap H.264)</label>
+              <select id="selectScale" class="w-full bg-optima-bg border border-optima-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 outline-none">
+                <option value="1.0" selected>Asli (100% — Tanpa Downscale)</option>
+                <option value="cap720">Cap Maks 720p (Sisi Pendek ≤ 720px)</option>
+                <option value="0.75">75% (Tajam & Lebih Ringan)</option>
+                <option value="0.5">50% (Ukuran Sangat Kecil)</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-400 block mb-1">Frame Rate (FPS)</label>
+                <select id="selectFps" class="w-full bg-optima-bg border border-optima-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 outline-none">
+                  <option value="60" selected>60 FPS (Smooth)</option>
+                  <option value="30">30 FPS (Hemat)</option>
+                  <option value="24">24 FPS (Sinematik)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="text-[11px] text-slate-400 block mb-1">Bitrate Audio AAC</label>
+                <select id="selectAudioBitrate" class="w-full bg-optima-bg border border-optima-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-500 outline-none">
+                  <option value="128000" selected>128 kbps (Jernih)</option>
+                  <option value="96000">96 kbps (Hemat)</option>
+                  <option value="64000">64 kbps (Kecil)</option>
+                  <option value="0">Tanpa Audio (Mute)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import * as Mp4Muxer from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm';
+
+    const state = {
+      videoLoaded: false,
+      fileName: 'video',
+      fileSizeBytes: 0,
+      sourceFile: null,
+      videoUrl: null,
+      srcW: 1920,
+      srcH: 1080,
+      duration: 0,
+      activePreset: 'sosmed_sharp',
+      videoBitrateMbps: 5.0,
+      scaleMode: '1.0',
+      targetFps: 60,
+      audioBitrate: 128000,
+      isExporting: false,
+      cancelExport: false,
+      lastCompressedBlobUrl: null,
+      lastCompressedFileName: ''
+    };
+
+    const el = {
+      videoInput: document.getElementById('videoInput'),
+      dropzoneView: document.getElementById('dropzoneView'),
+      dropzoneArea: document.getElementById('dropzoneArea'),
+      workspaceView: document.getElementById('workspaceView'),
+      headerMetaText: document.getElementById('headerMetaText'),
+      uploadBtnLabel: document.getElementById('uploadBtnLabel'),
+      hwStatusBadge: document.getElementById('hwStatusBadge'),
+      codecDropNotice: document.getElementById('codecDropNotice'),
+      origSizeBadge: document.getElementById('origSizeBadge'),
+      origBitrateBadge: document.getElementById('origBitrateBadge'),
+      origSpecsText: document.getElementById('origSpecsText'),
+      estSizeBadge: document.getElementById('estSizeBadge'),
+      estSavingsBadge: document.getElementById('estSavingsBadge'),
+      estSpecsText: document.getElementById('estSpecsText'),
+      scalePreviewBadge: document.getElementById('scalePreviewBadge'),
+      previewVideo: document.getElementById('previewVideo'),
+      btnPlayPause: document.getElementById('btnPlayPause'),
+      iconPlay: document.getElementById('iconPlay'),
+      iconPause: document.getElementById('iconPause'),
+      btnMuteToggle: document.getElementById('btnMuteToggle'),
+      iconMuted: document.getElementById('iconMuted'),
+      iconUnmuted: document.getElementById('iconUnmuted'),
+      timelineTrack: document.getElementById('timelineTrack'),
+      timelineFill: document.getElementById('timelineFill'),
+      currentTimeText: document.getElementById('currentTimeText'),
+      totalDurationText: document.getElementById('totalDurationText'),
+      summaryRatioPill: document.getElementById('summaryRatioPill'),
+      exportProgressBox: document.getElementById('exportProgressBox'),
+      exportStatusText: document.getElementById('exportStatusText'),
+      exportPercentText: document.getElementById('exportPercentText'),
+      exportProgressBar: document.getElementById('exportProgressBar'),
+      exportFrameCountText: document.getElementById('exportFrameCountText'),
+      btnCancelExport: document.getElementById('btnCancelExport'),
+      completedResultBox: document.getElementById('completedResultBox'),
+      finalSizeSummary: document.getElementById('finalSizeSummary'),
+      btnDownloadAgain: document.getElementById('btnDownloadAgain'),
+      btnCompressExport: document.getElementById('btnCompressExport'),
+      btnCompressLabel: document.getElementById('btnCompressLabel'),
+      presetCardsGrid: document.getElementById('presetCardsGrid'),
+      qualityGradeBadge: document.getElementById('qualityGradeBadge'),
+      sliderBitrate: document.getElementById('sliderBitrate'),
+      bitrateValLabel: document.getElementById('bitrateValLabel'),
+      sliderTargetMb: document.getElementById('sliderTargetMb'),
+      targetMbValLabel: document.getElementById('targetMbValLabel'),
+      selectScale: document.getElementById('selectScale'),
+      selectFps: document.getElementById('selectFps'),
+      selectAudioBitrate: document.getElementById('selectAudioBitrate'),
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    function showToast(msg, type = 'info') {
+      const styles = {
+        info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900/95 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900/95 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur transition-all duration-300 ${styles[type] || styles.info}`;
+      div.textContent = msg;
+      el.toastContainer.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transform = 'translateY(-6px)';
+        setTimeout(() => div.remove(), 300);
+      }, 3400);
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const d = Math.floor((sec % 1) * 10);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+    }
+
+    function formatSizeMb(bytes) {
+      return (bytes / (1024 * 1024)).toFixed(1);
+    }
+
+    function computeTargetDimensions() {
+      let scale = 1.0;
+      if (state.scaleMode === 'cap720') {
+        const shortSide = Math.min(state.srcW, state.srcH);
+        scale = shortSide > 720 ? 720 / shortSide : 1.0;
+      } else {
+        scale = parseFloat(state.scaleMode) || 1.0;
+      }
+
+      let outW = Math.max(16, Math.round(state.srcW * scale));
+      let outH = Math.max(16, Math.round(state.srcH * scale));
+
+      if (outW % 2 !== 0) outW -= 1;
+      if (outH % 2 !== 0) outH -= 1;
+
+      return { outW, outH, effectiveScalePct: Math.round((outW / state.srcW) * 100) };
+    }
+
+    function updateEstimatesAndUI(sourceOfChange = 'bitrate') {
+      const { outW, outH, effectiveScalePct } = computeTargetDimensions();
+      const dur = Math.max(0.5, state.duration || 10);
+      const audioBps = Number(state.audioBitrate) || 0;
+
+      if (sourceOfChange === 'targetMb') {
+        const desiredMb = parseFloat(el.sliderTargetMb.value) || 10;
+        const desiredTotalBits = desiredMb * 1024 * 1024 * 8;
+        const requiredVideoBps = Math.max(800_000, desiredTotalBits / dur - audioBps);
+        const clampedMbps = clamp(Math.round((requiredVideoBps / 1_000_000) * 2) / 2, 1.0, 16.0);
+        state.videoBitrateMbps = clampedMbps;
+        el.sliderBitrate.value = String(clampedMbps);
+      }
+
+      const videoBps = state.videoBitrateMbps * 1_000_000;
+      const totalEstimatedBytes = ((videoBps + audioBps) * dur) / 8;
+      const estMb = totalEstimatedBytes / (1024 * 1024);
+
+      if (sourceOfChange !== 'targetMb') {
+        const sliderMbVal = clamp(Math.round(estMb), Number(el.sliderTargetMb.min), Number(el.sliderTargetMb.max));
+        el.sliderTargetMb.value = String(sliderMbVal);
+      }
+
+      el.bitrateValLabel.textContent = `${state.videoBitrateMbps.toFixed(1)} Mbps`;
+      el.targetMbValLabel.textContent = `~${estMb.toFixed(1)} MB`;
+      el.estSizeBadge.textContent = `~${estMb.toFixed(1)} MB`;
+      el.estSpecsText.textContent = `${outW}×${outH} • ${state.targetFps} FPS • ${state.videoBitrateMbps.toFixed(1)} Mbps`;
+      el.scalePreviewBadge.textContent = `Output: ${outW}×${outH} (${effectiveScalePct}%)`;
+
+      const megaPixels = (outW * outH) / 1_000_000;
+      const bitsPerMegaPixel = state.videoBitrateMbps / Math.max(0.2, megaPixels);
+      if (bitsPerMegaPixel >= 6.5) {
+        el.qualityGradeBadge.textContent = 'Sangat Tajam (Visually Lossless)';
+        el.qualityGradeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+      } else if (bitsPerMegaPixel >= 3.2) {
+        el.qualityGradeBadge.textContent = 'Kualitas Tinggi (Tajam)';
+        el.qualityGradeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      } else {
+        el.qualityGradeBadge.textContent = 'Mode Hemat Kuota';
+        el.qualityGradeBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30';
+      }
+
+      if (state.fileSizeBytes > 0) {
+        const origMb = state.fileSizeBytes / (1024 * 1024);
+        const diffPct = Math.round(((origMb - estMb) / origMb) * 100);
+        if (diffPct >= 0) {
+          el.estSavingsBadge.textContent = `-${diffPct}%`;
+          el.estSavingsBadge.className = 'text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300';
+          el.summaryRatioPill.textContent = `Hemat ~${diffPct}%`;
+          el.summaryRatioPill.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        } else {
+          el.estSavingsBadge.textContent = `+${Math.abs(diffPct)}%`;
+          el.estSavingsBadge.className = 'text-[11px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300';
+          el.summaryRatioPill.textContent = `Bitrate Naik +${Math.abs(diffPct)}%`;
+          el.summaryRatioPill.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        }
+      }
+    }
+
+    function applyCompressionPreset(presetKey, silent = false) {
+      state.activePreset = presetKey;
+
+      document.querySelectorAll('.preset-card').forEach((card) => {
+        const isMatch = card.dataset.preset === presetKey;
+        if (isMatch) {
+          card.className = 'preset-card text-left p-2.5 rounded-xl border border-emerald-400 bg-emerald-500/15 transition';
+        } else {
+          card.className = 'preset-card text-left p-2.5 rounded-xl border border-optima-border bg-optima-bg hover:border-slate-600 transition';
+        }
+      });
+
+      if (presetKey === 'wa_light') {
+        state.videoBitrateMbps = 2.5;
+        state.scaleMode = 'cap720';
+        state.targetFps = 30;
+        state.audioBitrate = 96000;
+      } else if (presetKey === 'sosmed_sharp') {
+        state.videoBitrateMbps = 5.0;
+        state.scaleMode = '1.0';
+        state.targetFps = 60;
+        state.audioBitrate = 128000;
+      } else if (presetKey === 'archive_clean') {
+        state.videoBitrateMbps = 8.0;
+        state.scaleMode = '1.0';
+        state.targetFps = 60;
+        state.audioBitrate = 128000;
+      }
+
+      el.sliderBitrate.value = String(state.videoBitrateMbps);
+      el.selectScale.value = state.scaleMode;
+      el.selectFps.value = String(state.targetFps);
+      el.selectAudioBitrate.value = String(state.audioBitrate);
+
+      updateEstimatesAndUI('preset');
+      if (!silent && presetKey !== 'custom') {
+        showToast('Preset kompresi diterapkan.', 'info');
+      }
+    }
+
+    function updateTimelineUI() {
+      if (!state.duration || state.duration <= 0) return;
+      const cur = el.previewVideo.currentTime || 0;
+      const pct = clamp((cur / state.duration) * 100, 0, 100);
+      el.timelineFill.style.width = `${pct}%`;
+      el.currentTimeText.textContent = formatTime(cur);
+    }
+
+    function animationLoop() {
+      if (state.videoLoaded && !el.previewVideo.paused && !el.previewVideo.ended && !state.isExporting) {
+        updateTimelineUI();
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    function setupTimelineScrubbing() {
+      let dragging = false;
+
+      const seekToClientX = (clientX) => {
+        const rect = el.timelineTrack.getBoundingClientRect();
+        const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        el.previewVideo.currentTime = ratio * state.duration;
+        updateTimelineUI();
+      };
+
+      el.timelineTrack.addEventListener('pointerdown', (e) => {
+        if (!state.videoLoaded || state.isExporting) return;
+        dragging = true;
+        seekToClientX(e.clientX);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        seekToClientX(e.clientX);
+      });
+
+      window.addEventListener('pointerup', () => {
+        dragging = false;
+      });
+    }
+
+    async function decodeSourceAudioBuffer(file) {
+      if (!file) return null;
+      const arrayBuf = await file.arrayBuffer();
+      const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        return await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+      } finally {
+        await decodeCtx.close();
+      }
+    }
+
+    async function encodeDecodedAudioToMuxer(decoded, muxer, targetAudioBitrate) {
+      if (!decoded || typeof AudioEncoder === 'undefined' || targetAudioBitrate <= 0) return false;
+      try {
+        const targetSampleRate = 48000;
+        const numberOfChannels = Math.min(2, Math.max(1, decoded.numberOfChannels));
+        const totalTargetFrames = Math.ceil(decoded.duration * targetSampleRate);
+
+        if (totalTargetFrames <= 0) return false;
+
+        const offlineCtx = new OfflineAudioContext(numberOfChannels, totalTargetFrames, targetSampleRate);
+        const srcNode = offlineCtx.createBufferSource();
+        srcNode.buffer = decoded;
+        srcNode.connect(offlineCtx.destination);
+        srcNode.start(0);
+        const resampledBuffer = await offlineCtx.startRendering();
+
+        const audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (e) => console.error('AudioEncoder error:', e)
+        });
+
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: targetSampleRate,
+          numberOfChannels,
+          bitrate: targetAudioBitrate
+        });
+
+        const chunkSize = 1024;
+        for (let offset = 0; offset < resampledBuffer.length; offset += chunkSize) {
+          if (state.cancelExport) break;
+          const framesInChunk = Math.min(chunkSize, resampledBuffer.length - offset);
+          const planarData = new Float32Array(framesInChunk * numberOfChannels);
+
+          for (let ch = 0; ch < numberOfChannels; ch++) {
+            const channelData = resampledBuffer.getChannelData(ch);
+            const slice = channelData.subarray(offset, offset + framesInChunk);
+            planarData.set(slice, ch * framesInChunk);
+          }
+
+          const timestampUs = Math.round((offset / targetSampleRate) * 1_000_000);
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate: targetSampleRate,
+            numberOfFrames: framesInChunk,
+            numberOfChannels,
+            timestamp: timestampUs,
+            data: planarData
+          });
+
+          audioEncoder.encode(audioData);
+          audioData.close();
+        }
+
+        await audioEncoder.flush();
+        audioEncoder.close();
+        return true;
+      } catch (err) {
+        console.warn('Audio tidak dapat di-decode atau video tidak memiliki audio:', err);
+        return false;
+      }
+    }
+
+    async function compressAndExportMp4() {
+      if (!state.videoLoaded || state.isExporting) return;
+
+      if (typeof VideoEncoder === 'undefined') {
+        showToast('Browser belum mendukung WebCodecs VideoEncoder. Gunakan Chrome / Edge terbaru.', 'error');
+        return;
+      }
+
+      const { outW, outH } = computeTargetDimensions();
+      const fps = Number(state.targetFps) || 60;
+      const videoBitrate = Math.round(state.videoBitrateMbps * 1_000_000);
+      const audioBitrate = Number(state.audioBitrate) || 0;
+
+      state.isExporting = true;
+      state.cancelExport = false;
+
+      el.previewVideo.pause();
+      el.iconPlay.classList.remove('hidden');
+      el.iconPause.classList.add('hidden');
+
+      el.btnCompressExport.disabled = true;
+      el.btnCompressLabel.textContent = 'MENGOMPRES VIDEO...';
+      el.completedResultBox.classList.add('hidden');
+      el.exportProgressBox.classList.remove('hidden');
+      el.exportProgressBar.style.width = '0%';
+      el.exportPercentText.textContent = '0%';
+
+      const totalFrames = Math.max(1, Math.ceil(state.duration * fps));
+      const frameDurationUs = Math.round(1_000_000 / fps);
+
+      const renderVideo = document.createElement('video');
+      renderVideo.src = state.videoUrl;
+      renderVideo.muted = true;
+      renderVideo.playsInline = true;
+      renderVideo.preload = 'auto';
+
+      await new Promise((resolve, reject) => {
+        renderVideo.onloadeddata = resolve;
+        renderVideo.onerror = reject;
+      });
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = outW;
+      workCanvas.height = outH;
+      const workCtx = workCanvas.getContext('2d', { alpha: false });
+      workCtx.imageSmoothingEnabled = true;
+      workCtx.imageSmoothingQuality = 'high';
+
+      const sourceFile = state.sourceFile || (el.videoInput.files && el.videoInput.files[0]);
+      let decodedAudioBuffer = null;
+      let audioChannels = 2;
+
+      if (sourceFile && audioBitrate > 0 && typeof AudioEncoder !== 'undefined') {
+        try {
+          el.exportStatusText.textContent = 'Memeriksa trek audio...';
+          decodedAudioBuffer = await decodeSourceAudioBuffer(sourceFile);
+          if (decodedAudioBuffer && decodedAudioBuffer.length > 0) {
+            audioChannels = Math.min(2, Math.max(1, decodedAudioBuffer.numberOfChannels));
+          } else {
+            decodedAudioBuffer = null;
+          }
+        } catch (_e) {
+          decodedAudioBuffer = null;
+        }
+      }
+
+      const muxerOptions = {
+        target: new Mp4Muxer.ArrayBufferTarget(),
+        video: {
+          codec: 'avc',
+          width: outW,
+          height: outH
+        },
+        fastStart: 'in-memory'
+      };
+
+      if (decodedAudioBuffer) {
+        muxerOptions.audio = {
+          codec: 'aac',
+          sampleRate: 48000,
+          numberOfChannels: audioChannels
+        };
+      }
+
+      const muxer = new Mp4Muxer.Muxer(muxerOptions);
+
+      let encoderError = null;
+      const videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (e) => {
+          console.error('VideoEncoder error:', e);
+          encoderError = e;
+        }
+      });
+
+      const codecCandidates = ['avc1.4d002a', 'avc1.640028', 'avc1.64002a', 'avc1.42001f'];
+      let selectedCodec = codecCandidates[0];
+      for (const c of codecCandidates) {
+        const sup = await VideoEncoder.isConfigSupported({
+          codec: c,
+          width: outW,
+          height: outH,
+          bitrate: videoBitrate,
+          framerate: fps
+        });
+        if (sup.supported) {
+          selectedCodec = c;
+          break;
+        }
+      }
+
+      videoEncoder.configure({
+        codec: selectedCodec,
+        width: outW,
+        height: outH,
+        bitrate: videoBitrate,
+        framerate: fps
+      });
+
+      const seekRenderVideo = (targetTime) =>
+        new Promise((resolve) => {
+          const clampedT = clamp(targetTime, 0, Math.max(0, state.duration - 0.004));
+          if (Math.abs(renderVideo.currentTime - clampedT) < 0.001) {
+            resolve();
+            return;
+          }
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            renderVideo.removeEventListener('seeked', finish);
+            resolve();
+          };
+          renderVideo.addEventListener('seeked', finish);
+          renderVideo.currentTime = clampedT;
+          setTimeout(finish, 400);
+        });
+
+      const startMs = performance.now();
+      el.exportStatusText.textContent = `Mengompres ${outW}×${outH} @ ${fps} FPS (${state.videoBitrateMbps.toFixed(1)} Mbps)...`;
+
+      for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+        if (state.cancelExport || encoderError) break;
+
+        if (videoEncoder.encodeQueueSize > 8) {
+          await new Promise(r => setTimeout(r, 15));
+        }
+
+        const t = frameIdx / fps;
+        await seekRenderVideo(t);
+
+        workCtx.drawImage(renderVideo, 0, 0, outW, outH);
+
+        const timestampUs = frameIdx * frameDurationUs;
+        const videoFrame = new VideoFrame(workCanvas, {
+          timestamp: timestampUs,
+          duration: frameDurationUs
+        });
+
+        videoEncoder.encode(videoFrame, { keyFrame: frameIdx % fps === 0 });
+        videoFrame.close();
+
+        if (frameIdx % 2 === 0 || frameIdx === totalFrames - 1) {
+          const pct = Math.min(95, Math.round(((frameIdx + 1) / totalFrames) * 95));
+          const elapsedSec = (performance.now() - startMs) / 1000;
+          const fpsSpeed = (frameIdx + 1) / Math.max(0.1, elapsedSec);
+          const etaSec = Math.max(0, Math.round((totalFrames - frameIdx - 1) / Math.max(0.1, fpsSpeed)));
+
+          el.exportProgressBar.style.width = `${pct}%`;
+          el.exportPercentText.textContent = `${pct}%`;
+          el.exportFrameCountText.textContent = `Frame ${frameIdx + 1} / ${totalFrames} • ETA ${etaSec}d`;
+        }
+      }
+
+      if (state.cancelExport || encoderError) {
+        try { videoEncoder.close(); } catch (e) {}
+        renderVideo.src = '';
+        state.isExporting = false;
+        el.btnCompressExport.disabled = false;
+        el.btnCompressLabel.textContent = 'KOMPRES SEKARANG (.MP4)';
+        el.exportProgressBox.classList.add('hidden');
+        showToast(encoderError ? 'Gagal mengompres video.' : 'Kompresi dibatalkan.', 'warn');
+        return;
+      }
+
+      el.exportStatusText.textContent = 'Menyelesaikan frame video...';
+      await videoEncoder.flush();
+      videoEncoder.close();
+
+      if (decodedAudioBuffer) {
+        el.exportStatusText.textContent = `Mengompres audio AAC (${Math.round(audioBitrate / 1000)} kbps)...`;
+        el.exportProgressBar.style.width = '98%';
+        el.exportPercentText.textContent = '98%';
+        await encodeDecodedAudioToMuxer(decodedAudioBuffer, muxer, audioBitrate);
+      }
+
+      el.exportStatusText.textContent = 'Membungkus MP4 FastStart...';
+      muxer.finalize();
+      const { buffer } = muxer.target;
+
+      const blob = new Blob([buffer], { type: 'video/mp4' });
+      const origMb = state.fileSizeBytes / (1024 * 1024);
+      const finalMb = blob.size / (1024 * 1024);
+      const savedPct = origMb > 0 ? Math.round(((origMb - finalMb) / origMb) * 100) : 0;
+
+      if (state.lastCompressedBlobUrl) {
+        URL.revokeObjectURL(state.lastCompressedBlobUrl);
+      }
+      state.lastCompressedBlobUrl = URL.createObjectURL(blob);
+      state.lastCompressedFileName = `${state.fileName}_compressed.mp4`;
+
+      const a = document.createElement('a');
+      a.href = state.lastCompressedBlobUrl;
+      a.download = state.lastCompressedFileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      renderVideo.src = '';
+      state.isExporting = false;
+      el.btnCompressExport.disabled = false;
+      el.btnCompressLabel.textContent = 'KOMPRES SEKARANG (.MP4)';
+      el.exportProgressBar.style.width = '100%';
+      el.exportPercentText.textContent = '100%';
+      el.exportStatusText.textContent = 'Selesai!';
+
+      el.completedResultBox.classList.remove('hidden');
+      const signText = savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`;
+      el.finalSizeSummary.textContent = `${origMb.toFixed(1)} MB → ${finalMb.toFixed(1)} MB (${signText})`;
+
+      showToast(`Kompresi selesai! ${origMb.toFixed(1)} MB → ${finalMb.toFixed(1)} MB (${signText})`, 'success');
+    }
+
+    function handleVideoFile(file) {
+      if (!file) return;
+      if (state.videoUrl) {
+        URL.revokeObjectURL(state.videoUrl);
+      }
+
+      state.sourceFile = file;
+      state.videoUrl = URL.createObjectURL(file);
+      state.fileName = file.name.replace(/\.[^/.]+$/, '');
+      state.fileSizeBytes = file.size;
+
+      el.previewVideo.src = state.videoUrl;
+      el.previewVideo.load();
+
+      el.previewVideo.onloadedmetadata = () => {
+        state.videoLoaded = true;
+        state.srcW = el.previewVideo.videoWidth || 1920;
+        state.srcH = el.previewVideo.videoHeight || 1080;
+        state.duration = el.previewVideo.duration || 10;
+
+        el.dropzoneView.classList.add('hidden');
+        el.workspaceView.classList.remove('hidden');
+        el.completedResultBox.classList.add('hidden');
+        el.uploadBtnLabel.textContent = 'Ganti Video';
+
+        const origMb = formatSizeMb(state.fileSizeBytes);
+        const origBitrateMbps = ((state.fileSizeBytes * 8) / Math.max(0.5, state.duration) / 1_000_000).toFixed(1);
+
+        el.headerMetaText.textContent = `${file.name} (${state.srcW}×${state.srcH} • ${origMb} MB)`;
+        el.origSizeBadge.textContent = `${origMb} MB`;
+        el.origBitrateBadge.textContent = `(~${origBitrateMbps} Mbps)`;
+        el.origSpecsText.textContent = `${state.srcW}×${state.srcH} • ${formatTime(state.duration)}`;
+        el.totalDurationText.textContent = formatTime(state.duration);
+
+        const maxSliderMb = Math.max(20, Math.ceil(Number(origMb) * 1.2));
+        el.sliderTargetMb.max = String(maxSliderMb);
+
+        el.previewVideo.currentTime = 0.05;
+        updateEstimatesAndUI('fileLoaded');
+        showToast(`Video ${origMb} MB dimuat! Pilih preset atau geser target MB lalu klik Kompres.`, 'success');
+      };
+
+      el.previewVideo.onseeked = () => {
+        updateTimelineUI();
+      };
+    }
+
+    function initEvents() {
+      el.videoInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleVideoFile(e.target.files[0]);
+      });
+
+      el.dropzoneArea.addEventListener('click', () => el.videoInput.click());
+      el.dropzoneArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.add('border-emerald-400', 'bg-optima-card');
+      });
+      el.dropzoneArea.addEventListener('dragleave', () => {
+        el.dropzoneArea.classList.remove('border-emerald-400', 'bg-optima-card');
+      });
+      el.dropzoneArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.remove('border-emerald-400', 'bg-optima-card');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleVideoFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      el.presetCardsGrid.addEventListener('click', (e) => {
+        const card = e.target.closest('.preset-card');
+        if (!card) return;
+        applyCompressionPreset(card.dataset.preset);
+      });
+
+      el.sliderBitrate.addEventListener('input', (e) => {
+        state.videoBitrateMbps = parseFloat(e.target.value);
+        applyCompressionPreset('custom', true);
+        updateEstimatesAndUI('bitrate');
+      });
+
+      el.sliderTargetMb.addEventListener('input', () => {
+        applyCompressionPreset('custom', true);
+        updateEstimatesAndUI('targetMb');
+      });
+
+      el.selectScale.addEventListener('change', (e) => {
+        state.scaleMode = e.target.value;
+        applyCompressionPreset('custom', true);
+        updateEstimatesAndUI('scale');
+      });
+
+      el.selectFps.addEventListener('change', (e) => {
+        state.targetFps = Number(e.target.value);
+        applyCompressionPreset('custom', true);
+        updateEstimatesAndUI('fps');
+      });
+
+      el.selectAudioBitrate.addEventListener('change', (e) => {
+        state.audioBitrate = Number(e.target.value);
+        applyCompressionPreset('custom', true);
+        updateEstimatesAndUI('audio');
+      });
+
+      el.btnPlayPause.addEventListener('click', () => {
+        if (!state.videoLoaded || state.isExporting) return;
+        if (el.previewVideo.paused) {
+          el.previewVideo.play();
+          el.iconPlay.classList.add('hidden');
+          el.iconPause.classList.remove('hidden');
+        } else {
+          el.previewVideo.pause();
+          el.iconPlay.classList.remove('hidden');
+          el.iconPause.classList.add('hidden');
+        }
+      });
+
+      el.btnMuteToggle.addEventListener('click', () => {
+        el.previewVideo.muted = !el.previewVideo.muted;
+        el.iconMuted.classList.toggle('hidden', !el.previewVideo.muted);
+        el.iconUnmuted.classList.toggle('hidden', el.previewVideo.muted);
+      });
+
+      el.btnCompressExport.addEventListener('click', compressAndExportMp4);
+      el.btnCancelExport.addEventListener('click', () => {
+        state.cancelExport = true;
+      });
+
+      el.btnDownloadAgain.addEventListener('click', () => {
+        if (!state.lastCompressedBlobUrl) return;
+        const a = document.createElement('a');
+        a.href = state.lastCompressedBlobUrl;
+        a.download = state.lastCompressedFileName;
+        a.click();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (!state.videoLoaded || state.isExporting) return;
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          el.btnPlayPause.click();
+        }
+      });
+    }
+
+    window.onload = function () {
+      if (typeof VideoEncoder === 'undefined') {
+        el.hwStatusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> WebCodecs Tidak Didukung';
+        el.hwStatusBadge.className = 'inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        el.codecDropNotice.textContent = 'Peringatan: Gunakan Google Chrome / Microsoft Edge terbaru untuk kompresi MP4 WebCodecs.';
+        el.codecDropNotice.classList.replace('text-slate-400', 'text-amber-400');
+      }
+      initEvents();
+      setupTimelineScrubbing();
+      applyCompressionPreset('sosmed_sharp', true);
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>

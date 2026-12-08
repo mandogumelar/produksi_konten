@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HookMaker v3.4 — v3.2 Crossfade + Frame-Accurate Render</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            hm3: {
+              bg: '#090b10',
+              panel: '#10151f',
+              card: '#171e2c',
+              border: '#253147',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090b10; }
+    ::-webkit-scrollbar-thumb { background: #2b3852; border-radius: 9999px; }
+
+    input[type="range"].hm-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].hm-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 9999px;
+      background: #27344d;
+    }
+    input[type="range"].hm-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      margin-top: -5px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    }
+
+    .checker-bg {
+      background-color: #07090e;
+      background-image: radial-gradient(#1b2538 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+  </style>
+</head>
+<body class="bg-hm3-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <div id="toastBox" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="h-14 bg-hm3-panel border-b border-hm3-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center font-black text-slate-950 text-sm shadow">
+        H3
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">HookMaker <span class="text-sky-400 font-mono text-xs">v3.4</span></h1>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">v3.2 Crossfade • Smooth Render • Auto Res/FPS</span>
+        </div>
+        <p id="metaText" class="text-[11px] text-slate-400 truncate max-w-[220px] sm:max-w-md">Crossfade mulus seperti v3.2 + sinkronisasi frame render anti patah-patah</p>
+      </div>
+    </div>
+
+    <label for="videoFileInput" class="cursor-pointer px-3.5 py-1.5 rounded-lg text-xs font-bold bg-sky-400 hover:bg-sky-300 text-slate-950 transition shadow">
+      <span id="uploadLabel">Pilih Video</span>
+    </label>
+    <input id="videoFileInput" type="file" accept="video/*,.mkv" class="hidden" />
+  </header>
+
+  <!-- Dropzone Awal -->
+  <main id="dropView" class="flex-1 flex items-center justify-center p-6">
+    <div id="dropZone" class="w-full max-w-xl rounded-2xl border-2 border-dashed border-hm3-border hover:border-sky-400/70 bg-hm3-panel/70 p-10 text-center cursor-pointer transition">
+      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-hm3-card border border-hm3-border flex items-center justify-center text-sky-400">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <h2 class="text-lg font-bold text-white mb-1.5">Drag & Drop Video ke Sini (v3.4)</h2>
+      <p class="text-xs sm:text-sm text-slate-400 mb-5">Transisi crossfade halus seperti v3.2, lanjutan video mulus saat di-render, resolusi & FPS otomatis, serta opsi bitrate export.</p>
+      <span class="inline-block px-5 py-2.5 rounded-xl bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow">Pilih File Video</span>
+    </div>
+  </main>
+
+  <!-- Workspace -->
+  <main id="workView" class="hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Kiri: Preview + Freeze + Durasi Hook + Crossfade -->
+    <section class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-hm3-border">
+      <div class="flex-1 flex flex-col items-center justify-center p-4 checker-bg overflow-y-auto">
+        <div class="w-full max-w-sm flex items-center justify-between mb-2 px-1 text-xs">
+          <span class="font-semibold text-slate-200">Preview v3.4 (Real-Time)</span>
+          <span id="phaseBadge" class="font-mono text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">FREEZE HOOK</span>
+        </div>
+
+        <div class="relative w-[260px] sm:w-[300px] aspect-[9/16] bg-black rounded-xl border border-hm3-border overflow-hidden shadow-2xl">
+          <video id="srcVideo" playsinline preload="auto" crossorigin="anonymous" class="hidden"></video>
+          <canvas id="outCanvas" width="720" height="1080" class="w-full h-full object-contain"></canvas>
+        </div>
+
+        <div class="flex items-center gap-2 mt-3">
+          <button id="btnPlayPreview" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+            Putar Preview
+          </button>
+          <button id="btnPausePreview" type="button" class="px-3 py-1.5 rounded-lg bg-hm3-card hover:bg-slate-800 text-slate-200 border border-hm3-border font-semibold text-xs transition">
+            Jeda
+          </button>
+        </div>
+      </div>
+
+      <!-- Kontrol Frame Freeze, Durasi Hook, dan Durasi Crossfade -->
+      <div class="bg-hm3-panel border-t border-hm3-border p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-hm3-card rounded-xl border border-hm3-border p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-sky-300">1. Titik Freeze</span>
+              <span id="freezeFrameTimeLabel" class="font-mono text-xs text-white font-bold">0.5s</span>
+            </div>
+            <input id="sliderFreezeFrame" type="range" min="0" max="10" step="0.1" value="0.5" class="hm-slider w-full" />
+            <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+              <span>Pilih frame</span>
+              <button id="btnUseCurrentFrame" type="button" class="text-sky-300 hover:underline font-sans font-semibold">Pakai Frame Ini</button>
+            </div>
+          </div>
+
+          <div class="bg-hm3-card rounded-xl border border-hm3-border p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-300">2. Durasi Hook</span>
+              <span id="hookDurLabel" class="font-mono text-xs text-white font-bold">2.0s</span>
+            </div>
+            <input id="sliderHookDuration" type="range" min="0.6" max="10.0" step="0.1" value="2.0" class="hm-slider w-full" />
+            <div class="flex justify-between items-center text-[10px] text-slate-400 font-mono">
+              <span id="voSyncNote">Manual</span>
+              <label class="inline-flex items-center gap-1 text-emerald-300 font-sans cursor-pointer">
+                <input id="chkSyncVoDur" type="checkbox" checked class="accent-emerald-500 rounded" />
+                <span>Sync VO</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bg-hm3-card rounded-xl border border-hm3-border p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-300">3. Crossfade</span>
+              <span id="fadeDurLabel" class="font-mono text-xs text-white font-bold">0.4s</span>
+            </div>
+            <input id="sliderFadeDuration" type="range" min="0.1" max="1.2" step="0.1" value="0.4" class="hm-slider w-full" />
+            <div class="text-[10px] text-slate-400 font-mono">
+              Menyambung ke 0.0s
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kanan: Caption + Gaya Teks + VO + Bitrate & Render Export -->
+    <aside class="w-full lg:w-[400px] xl:w-[420px] bg-hm3-panel flex flex-col max-h-none lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-4 space-y-3.5">
+
+        <div class="bg-hm3-card rounded-xl border border-hm3-border p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="captionInput" class="text-xs font-bold text-white">4. Caption Tengah (Saat Hook)</label>
+            <span class="text-[10px] font-mono text-sky-300">CENTER X/Y</span>
+          </div>
+          <textarea id="captionInput" rows="2" placeholder="Tulis hook / caption di tengah..." class="w-full bg-hm3-bg border border-hm3-border rounded-lg p-2.5 text-sm font-bold text-white focus:border-sky-400 outline-none resize-none">SKILL + HOKI = GOL 🤯</textarea>
+        </div>
+
+        <div class="bg-hm3-card rounded-xl border border-hm3-border p-3.5 space-y-2.5">
+          <span class="text-xs font-bold text-white block">5. Gaya Teks</span>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label for="fontSelect" class="text-[10px] text-slate-400 block mb-1">Font</label>
+              <select id="fontSelect" class="w-full bg-hm3-bg border border-hm3-border rounded-lg px-2 py-1.5 text-xs text-white outline-none">
+                <option value="'Anton', sans-serif" selected>Anton (Teal/Impact)</option>
+                <option value="'Bebas Neue', sans-serif">Bebas Neue (Tall Bold)</option>
+                <option value="'Montserrat', sans-serif">Montserrat Black</option>
+                <option value="'Inter', sans-serif">Inter ExtraBold</option>
+              </select>
+            </div>
+            <div>
+              <label for="stylePresetSelect" class="text-[10px] text-slate-400 block mb-1">Gaya Warna & Box</label>
+              <select id="stylePresetSelect" class="w-full bg-hm3-bg border border-hm3-border rounded-lg px-2 py-1.5 text-xs text-white outline-none">
+                <option value="yellow-box" selected>Kuning + Kotak Hitam</option>
+                <option value="white-outline">Putih + Garis Tepi Tebal</option>
+                <option value="red-tag">Merah + Kotak Putih</option>
+                <option value="cyan-glow">Cyan + Shadow Gelap</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Ukuran Teks</span>
+              <span id="fontSizeLabel" class="font-mono text-sky-300 font-semibold">44px</span>
+            </div>
+            <input id="sliderFontSize" type="range" min="24" max="76" step="2" value="44" class="hm-slider w-full" />
+          </div>
+        </div>
+
+        <div class="bg-hm3-card rounded-xl border border-hm3-border p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">6. Auto VO / Upload VO</span>
+            <span id="voBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">TTS Auto</span>
+          </div>
+
+          <input id="voTextInput" type="text" value="Skill tambah hoki" placeholder="Teks untuk Auto VO..." class="w-full bg-hm3-bg border border-hm3-border rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-sky-400 outline-none" />
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnAutoVo" type="button" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 font-bold text-xs transition">
+              Tes Auto VO
+            </button>
+            <label for="voFileInput" class="cursor-pointer py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-xs transition">
+              Upload VO
+            </label>
+            <input id="voFileInput" type="file" accept="audio/*" class="hidden" />
+          </div>
+        </div>
+
+        <div class="bg-hm3-card rounded-xl border border-sky-500/40 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-sky-300">7. Export MP4 (Auto Res & FPS)</span>
+            <span id="sourceSpecBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-sky-300">Auto</span>
+          </div>
+
+          <div>
+            <label for="bitrateSelect" class="text-[10px] text-slate-400 block mb-1">Opsi Bitrate Export</label>
+            <select id="bitrateSelect" class="w-full bg-hm3-bg border border-hm3-border rounded-lg px-2.5 py-2 text-xs text-white font-semibold outline-none focus:border-sky-400">
+              <option value="4000000">4 Mbps — Hemat / Cepat</option>
+              <option value="8000000" selected>8 Mbps — Standar Jernih</option>
+              <option value="14000000">14 Mbps — Tinggi</option>
+              <option value="22000000">22 Mbps — Sangat Tinggi</option>
+            </select>
+          </div>
+
+          <div id="renderBox" class="hidden space-y-1.5 bg-hm3-bg p-2.5 rounded-lg border border-hm3-border">
+            <div class="flex justify-between text-[11px]">
+              <span id="renderStatus" class="text-sky-300 font-medium">Merender MP4...</span>
+              <span id="renderPct" class="font-mono text-white font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="renderBar" class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <button id="btnRenderExport" type="button" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:brightness-110 text-slate-950 font-black text-sm tracking-wide shadow-lg transition">
+            RENDER & EXPORT MP4 (V3.4)
+          </button>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const st = {
+      loaded: false,
+      fileName: 'hook_clip',
+      videoFile: null,
+      videoUrl: null,
+      duration: 5.0,
+      srcW: 720,
+      srcH: 1080,
+      srcFps: 30,
+      outW: 720,
+      outH: 1080,
+      outFps: 30,
+      freezeTime: 0.5,
+      hookDuration: 2.0,
+      fadeDuration: 0.4,
+      syncVoDur: true,
+      bitrate: 8_000_000,
+      fontFamily: "'Anton', sans-serif",
+      stylePreset: 'yellow-box',
+      fontSize: 44,
+      videoAudioBuffer: null,
+      voBuffer: null,
+      voAudioEl: null,
+      playing: false,
+      rendering: false,
+      simTime: 0
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const ui = {
+      videoFileInput: $('videoFileInput'),
+      uploadLabel: $('uploadLabel'),
+      dropView: $('dropView'),
+      dropZone: $('dropZone'),
+      workView: $('workView'),
+      metaText: $('metaText'),
+      srcVideo: $('srcVideo'),
+      outCanvas: $('outCanvas'),
+      phaseBadge: $('phaseBadge'),
+      btnPlayPreview: $('btnPlayPreview'),
+      btnPausePreview: $('btnPausePreview'),
+      sliderFreezeFrame: $('sliderFreezeFrame'),
+      freezeFrameTimeLabel: $('freezeFrameTimeLabel'),
+      btnUseCurrentFrame: $('btnUseCurrentFrame'),
+      sliderHookDuration: $('sliderHookDuration'),
+      hookDurLabel: $('hookDurLabel'),
+      sliderFadeDuration: $('sliderFadeDuration'),
+      fadeDurLabel: $('fadeDurLabel'),
+      chkSyncVoDur: $('chkSyncVoDur'),
+      voSyncNote: $('voSyncNote'),
+      captionInput: $('captionInput'),
+      fontSelect: $('fontSelect'),
+      stylePresetSelect: $('stylePresetSelect'),
+      sliderFontSize: $('sliderFontSize'),
+      fontSizeLabel: $('fontSizeLabel'),
+      voTextInput: $('voTextInput'),
+      btnAutoVo: $('btnAutoVo'),
+      voFileInput: $('voFileInput'),
+      voBadge: $('voBadge'),
+      sourceSpecBadge: $('sourceSpecBadge'),
+      bitrateSelect: $('bitrateSelect'),
+      renderBox: $('renderBox'),
+      renderStatus: $('renderStatus'),
+      renderPct: $('renderPct'),
+      renderBar: $('renderBar'),
+      btnRenderExport: $('btnRenderExport'),
+      toastBox: $('toastBox')
+    };
+
+    const ctx = ui.outCanvas.getContext('2d');
+    const freezeCanvas = document.createElement('canvas');
+    freezeCanvas.width = 720;
+    freezeCanvas.height = 1080;
+    const freezeCtx = freezeCanvas.getContext('2d');
+    let freezeSnapReady = false;
+
+    function toast(msg, type = 'info') {
+      const map = {
+        info: 'border-sky-500/40 bg-slate-900 text-sky-200',
+        success: 'border-emerald-500/40 bg-slate-900 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `px-3.5 py-2 rounded-xl border text-xs font-medium shadow-xl ${map[type] || map.info}`;
+      div.textContent = msg;
+      ui.toastBox.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 250); }, 2800);
+    }
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function evenDimension(n) {
+      const v = Math.max(2, Math.round(n || 720));
+      return v % 2 === 0 ? v : v - 1;
+    }
+
+    function syncNativeDimensionsAndFps(vid, detectedFps = null) {
+      const rawW = vid.videoWidth || 720;
+      const rawH = vid.videoHeight || 1080;
+      st.srcW = rawW;
+      st.srcH = rawH;
+      st.outW = evenDimension(rawW);
+      st.outH = evenDimension(rawH);
+
+      if (detectedFps && Number.isFinite(detectedFps) && detectedFps >= 15 && detectedFps <= 120) {
+        st.srcFps = Math.round(detectedFps);
+        st.outFps = Math.min(60, Math.max(24, Math.round(detectedFps)));
+      } else {
+        st.srcFps = 30;
+        st.outFps = 30;
+      }
+
+      ui.outCanvas.width = st.outW;
+      ui.outCanvas.height = st.outH;
+      freezeCanvas.width = st.outW;
+      freezeCanvas.height = st.outH;
+      ui.sourceSpecBadge.textContent = `${st.outW}x${st.outH} - ${st.outFps}fps`;
+    }
+
+    async function detectVideoFps(vid) {
+      if (typeof vid.requestVideoFrameCallback !== 'function') return 30;
+      const wasPaused = vid.paused;
+      const origTime = vid.currentTime;
+      const prevMuted = vid.muted;
+      try {
+        vid.muted = true;
+        vid.currentTime = 0;
+        await vid.play().catch(() => {});
+        const fps = await new Promise((resolve) => {
+          let count = 0;
+          let firstMediaTime = null;
+          let lastMediaTime = null;
+          const timeout = setTimeout(() => resolve(30), 700);
+
+          const step = (_now, meta) => {
+            count++;
+            if (firstMediaTime === null) firstMediaTime = meta.mediaTime;
+            lastMediaTime = meta.mediaTime;
+            const elapsed = lastMediaTime - firstMediaTime;
+            if (count >= 8 && elapsed > 0.05) {
+              clearTimeout(timeout);
+              resolve((count - 1) / elapsed);
+              return;
+            }
+            vid.requestVideoFrameCallback(step);
+          };
+          vid.requestVideoFrameCallback(step);
+        });
+        vid.pause();
+        vid.currentTime = origTime;
+        vid.muted = prevMuted;
+        if (!wasPaused) vid.play().catch(() => {});
+        return fps;
+      } catch (_e) {
+        vid.muted = prevMuted;
+        return 30;
+      }
+    }
+
+    function effectiveFadeDur() {
+      return Math.min(st.fadeDuration, Math.max(0.1, st.hookDuration * 0.45));
+    }
+
+    function applyHookDuration(sec, fromVo = false) {
+      const clamped = clamp(parseFloat(sec.toFixed(1)), 0.6, 10.0);
+      st.hookDuration = clamped;
+      ui.sliderHookDuration.value = clamped.toFixed(1);
+      ui.hookDurLabel.textContent = `${clamped.toFixed(1)}s`;
+      ui.voSyncNote.textContent = fromVo ? `Sync VO (${clamped.toFixed(1)}s)` : 'Manual';
+    }
+
+    function getTotalDuration() {
+      return st.hookDuration + st.duration;
+    }
+
+    function evaluateTimeline(simT) {
+      const fadeDur = effectiveFadeDur();
+      const fadeStart = Math.max(0, st.hookDuration - fadeDur);
+
+      if (simT < fadeStart) {
+        return {
+          phase: 'freeze',
+          freezeAlpha: 1,
+          liveAlpha: 0,
+          liveSrcTime: 0,
+          captionAlpha: 1
+        };
+      }
+
+      if (simT < st.hookDuration) {
+        const p = clamp((simT - fadeStart) / Math.max(0.01, fadeDur), 0, 1);
+        const smooth = p * p * (3 - 2 * p);
+        return {
+          phase: 'crossfade',
+          freezeAlpha: 1 - smooth,
+          liveAlpha: smooth,
+          liveSrcTime: clamp(simT - fadeStart, 0, st.duration),
+          captionAlpha: clamp(1 - smooth * 1.15, 0, 1)
+        };
+      }
+
+      return {
+        phase: 'full',
+        freezeAlpha: 0,
+        liveAlpha: 1,
+        liveSrcTime: clamp(simT - fadeStart, 0, st.duration),
+        captionAlpha: 0
+      };
+    }
+
+    function drawScaledVideo(targetCtx, source, alpha = 1, w = st.outW, h = st.outH) {
+      if (!source || alpha <= 0) return;
+      if (source instanceof HTMLVideoElement) {
+        if (source.readyState < 2) return;
+      }
+      const vw = source.videoWidth || source.width || w;
+      const vh = source.videoHeight || source.height || h;
+      const scale = Math.min(w / vw, h / vh);
+      const dw = Math.round(vw * scale);
+      const dh = Math.round(vh * scale);
+
+      targetCtx.save();
+      targetCtx.globalAlpha = clamp(alpha, 0, 1);
+      targetCtx.drawImage(source, Math.round((w - dw) / 2), Math.round((h - dh) / 2), dw, dh);
+      targetCtx.restore();
+    }
+
+    function drawCenterCaption(targetCtx, alpha = 1, w = st.outW, h = st.outH) {
+      const text = ui.captionInput.value.trim();
+      if (!text || alpha <= 0.01) return;
+
+      const baseRef = Math.min(w, h);
+      const scaleFactor = baseRef / 720;
+      const effFontSize = Math.max(18, Math.round(st.fontSize * scaleFactor));
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxW = w - Math.round(80 * scaleFactor);
+      const lh = Math.round(effFontSize * 1.18);
+
+      targetCtx.save();
+      targetCtx.globalAlpha = clamp(alpha, 0, 1);
+      targetCtx.font = `900 ${effFontSize}px ${st.fontFamily}`;
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.lineJoin = 'round';
+
+      const words = text.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const word of words) {
+        const test = cur ? `${cur} ${word}` : word;
+        if (targetCtx.measureText(test).width > maxW && cur) {
+          lines.push(cur);
+          cur = word;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+
+      const startY = cy - ((lines.length - 1) * lh) / 2;
+
+      lines.forEach((line, i) => {
+        const y = startY + i * lh;
+        const metrics = targetCtx.measureText(line);
+        const boxW = Math.min(maxW + Math.round(24 * scaleFactor), metrics.width + Math.round(28 * scaleFactor));
+        const boxH = lh * 0.92;
+
+        if (st.stylePreset === 'yellow-box') {
+          targetCtx.fillStyle = 'rgba(9, 11, 16, 0.85)';
+          targetCtx.fillRect(cx - boxW / 2, y - boxH / 2, boxW, boxH);
+          targetCtx.fillStyle = '#FACC15';
+          targetCtx.fillText(line, cx, y);
+        } else if (st.stylePreset === 'red-tag') {
+          targetCtx.fillStyle = '#EF4444';
+          targetCtx.fillRect(cx - boxW / 2, y - boxH / 2, boxW, boxH);
+          targetCtx.fillStyle = '#FFFFFF';
+          targetCtx.fillText(line, cx, y);
+        } else if (st.stylePreset === 'cyan-glow') {
+          targetCtx.shadowColor = 'rgba(6, 182, 212, 0.85)';
+          targetCtx.shadowBlur = Math.round(16 * scaleFactor);
+          targetCtx.lineWidth = Math.max(4, Math.round(7 * scaleFactor));
+          targetCtx.strokeStyle = '#090b10';
+          targetCtx.strokeText(line, cx, y);
+          targetCtx.fillStyle = '#22D3EE';
+          targetCtx.fillText(line, cx, y);
+          targetCtx.shadowBlur = 0;
+        } else {
+          targetCtx.lineWidth = Math.max(4, Math.round(8 * scaleFactor));
+          targetCtx.strokeStyle = '#090b10';
+          targetCtx.strokeText(line, cx, y);
+          targetCtx.fillStyle = '#FFFFFF';
+          targetCtx.fillText(line, cx, y);
+        }
+      });
+
+      targetCtx.restore();
+    }
+
+    function playPreviewVo() {
+      if (st.voAudioEl) {
+        st.voAudioEl.currentTime = 0;
+        st.voAudioEl.play().catch(() => {});
+        return;
+      }
+      const txt = ui.voTextInput.value.trim();
+      if (!txt || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(txt);
+      const voices = window.speechSynthesis.getVoices();
+      const idVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('id'));
+      if (idVoice) { u.voice = idVoice; u.lang = idVoice.lang; }
+      else u.lang = 'id-ID';
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    }
+
+    function stopPreviewVo() {
+      if (st.voAudioEl) {
+        st.voAudioEl.pause();
+        st.voAudioEl.currentTime = 0;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    async function decodeFileToAudioBuffer(file) {
+      if (!file) return null;
+      const ab = await file.arrayBuffer();
+      const actx = new (window.AudioContext || window.webkitAudioContext)();
+      try {
+        return await actx.decodeAudioData(ab.slice(0));
+      } catch (_e) {
+        return null;
+      } finally {
+        await actx.close();
+      }
+    }
+
+    async function resampleTo48kStereo(audioBuffer) {
+      if (!audioBuffer || audioBuffer.length <= 0) return null;
+      const targetSr = 48000;
+      const targetFrames = Math.ceil(audioBuffer.duration * targetSr);
+      if (targetFrames <= 0) return null;
+      const offline = new OfflineAudioContext(2, targetFrames, targetSr);
+      const src = offline.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(offline.destination);
+      src.start(0);
+      return await offline.startRendering();
+    }
+
+    async function handleUploadVoFile(file) {
+      if (!file) return;
+      try {
+        const decoded = await decodeFileToAudioBuffer(file);
+        if (!decoded) throw new Error('decode failed');
+
+        st.voBuffer = decoded;
+        if (st.voAudioEl && st.voAudioEl.src) URL.revokeObjectURL(st.voAudioEl.src);
+        const audioUrl = URL.createObjectURL(file);
+        st.voAudioEl = new Audio(audioUrl);
+
+        const voDur = decoded.duration || 2.0;
+        ui.voBadge.textContent = `VO: ${voDur.toFixed(1)}s`;
+        ui.voBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+
+        if (st.syncVoDur) {
+          applyHookDuration(voDur, true);
+          toast(`Durasi VO ${voDur.toFixed(1)}s - durasi hook disesuaikan!`, 'success');
+        } else {
+          toast(`Audio VO dimuat (${voDur.toFixed(1)}s).`, 'success');
+        }
+      } catch (e) {
+        toast('Gagal membaca durasi file audio VO.', 'error');
+      }
+    }
+
+    async function seekClean(vid, targetSec) {
+      const clamped = clamp(targetSec, 0, Math.max(0, (vid.duration || st.duration) - 0.02));
+      if (Math.abs(vid.currentTime - clamped) < 0.015 && vid.readyState >= 2 && !vid.seeking) return;
+      await new Promise((res) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          vid.removeEventListener('seeked', finish);
+          res();
+        };
+        const timer = setTimeout(finish, 400);
+        vid.addEventListener('seeked', finish, { once: true });
+        vid.currentTime = clamped;
+      });
+    }
+
+    async function waitNextVideoFrame(vid) {
+      if (typeof vid.requestVideoFrameCallback === 'function') {
+        await new Promise((res) => {
+          let done = false;
+          const t = setTimeout(() => { if (!done) { done = true; res(); } }, 120);
+          vid.requestVideoFrameCallback(() => {
+            if (!done) { done = true; clearTimeout(t); res(); }
+          });
+        });
+      } else {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    }
+
+    async function captureFreezeSnapshot(vid, sec) {
+      freezeSnapReady = false;
+      const wasPaused = vid.paused;
+      if (!wasPaused) vid.pause();
+      await seekClean(vid, sec);
+      freezeCtx.fillStyle = '#090b10';
+      freezeCtx.fillRect(0, 0, st.outW, st.outH);
+      drawScaledVideo(freezeCtx, vid, 1, st.outW, st.outH);
+      freezeSnapReady = true;
+    }
+
+    let lastTs = null;
+    let voTriggeredInCycle = false;
+
+    function previewLoop(ts) {
+      if (lastTs === null) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (st.loaded && !st.rendering) {
+        const total = getTotalDuration();
+
+        if (st.playing) {
+          st.simTime += dt;
+          if (st.simTime >= total) {
+            st.simTime = 0;
+            voTriggeredInCycle = false;
+            stopPreviewVo();
+            if (!ui.srcVideo.paused) ui.srcVideo.pause();
+            ui.srcVideo.currentTime = 0;
+          }
+        }
+
+        const info = evaluateTimeline(st.simTime);
+
+        if (info.phase === 'freeze') {
+          ui.phaseBadge.textContent = `FREEZE (${st.freezeTime.toFixed(1)}s)`;
+          if (!ui.srcVideo.paused) ui.srcVideo.pause();
+          if (!ui.srcVideo.seeking && Math.abs(ui.srcVideo.currentTime - st.freezeTime) > 0.05) {
+            ui.srcVideo.currentTime = st.freezeTime;
+          }
+          if (st.playing && !voTriggeredInCycle) {
+            voTriggeredInCycle = true;
+            playPreviewVo();
+          }
+        } else if (info.phase === 'crossfade') {
+          ui.phaseBadge.textContent = 'CROSSFADE -> AWAL (0.0s)';
+          if (st.playing) {
+            if (ui.srcVideo.paused) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+              ui.srcVideo.play().catch(() => {});
+            } else if (!ui.srcVideo.seeking && Math.abs(ui.srcVideo.currentTime - info.liveSrcTime) > 0.35) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+            }
+          } else {
+            if (!ui.srcVideo.paused) ui.srcVideo.pause();
+            if (!ui.srcVideo.seeking && Math.abs(ui.srcVideo.currentTime - info.liveSrcTime) > 0.05) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+            }
+          }
+        } else {
+          ui.phaseBadge.textContent = 'VIDEO UTUH (DARI 0.0s)';
+          if (st.playing) {
+            if (ui.srcVideo.paused) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+              ui.srcVideo.play().catch(() => {});
+            } else if (!ui.srcVideo.seeking && Math.abs(ui.srcVideo.currentTime - info.liveSrcTime) > 0.4) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+            }
+          } else {
+            if (!ui.srcVideo.paused) ui.srcVideo.pause();
+            if (!ui.srcVideo.seeking && Math.abs(ui.srcVideo.currentTime - info.liveSrcTime) > 0.05) {
+              ui.srcVideo.currentTime = info.liveSrcTime;
+            }
+          }
+        }
+
+        ctx.fillStyle = '#090b10';
+        ctx.fillRect(0, 0, st.outW, st.outH);
+
+        if (info.freezeAlpha > 0) {
+          if (freezeSnapReady) {
+            ctx.save();
+            ctx.globalAlpha = info.freezeAlpha;
+            ctx.drawImage(freezeCanvas, 0, 0);
+            ctx.restore();
+          } else {
+            drawScaledVideo(ctx, ui.srcVideo, info.freezeAlpha, st.outW, st.outH);
+          }
+        }
+
+        if (info.liveAlpha > 0) {
+          drawScaledVideo(ctx, ui.srcVideo, info.liveAlpha, st.outW, st.outH);
+        }
+
+        drawCenterCaption(ctx, info.captionAlpha, st.outW, st.outH);
+      }
+
+      requestAnimationFrame(previewLoop);
+    }
+
+    async function runSeparateRenderAndExport() {
+      if (!st.loaded || st.rendering) return;
+      if (typeof VideoEncoder === 'undefined' || typeof Mp4Muxer === 'undefined') {
+        toast('Gunakan Chrome atau Edge terbaru untuk render & export MP4.', 'error');
+        return;
+      }
+
+      const W = st.outW;
+      const H = st.outH;
+      const fps = st.outFps;
+      const bitrate = parseInt(ui.bitrateSelect.value, 10) || st.bitrate;
+
+      st.rendering = true;
+      st.playing = false;
+      stopPreviewVo();
+      if (!ui.srcVideo.paused) ui.srcVideo.pause();
+
+      ui.btnRenderExport.disabled = true;
+      ui.btnPlayPreview.disabled = true;
+      ui.renderBox.classList.remove('hidden');
+
+      let renderVid = null;
+
+      try {
+        const total = getTotalDuration();
+        const totalFrames = Math.max(1, Math.round(total * fps));
+        const frameDurUs = Math.round(1_000_000 / fps);
+
+        const expCanvas = document.createElement('canvas');
+        expCanvas.width = W;
+        expCanvas.height = H;
+        const expCtx = expCanvas.getContext('2d');
+
+        const lastGoodCanvas = document.createElement('canvas');
+        lastGoodCanvas.width = W;
+        lastGoodCanvas.height = H;
+        const lastGoodCtx = lastGoodCanvas.getContext('2d');
+        let hasLastGood = false;
+
+        renderVid = document.createElement('video');
+        renderVid.src = st.videoUrl;
+        renderVid.muted = true;
+        renderVid.playsInline = true;
+        renderVid.preload = 'auto';
+        await new Promise((res) => {
+          if (renderVid.readyState >= 2) return res();
+          renderVid.onloadeddata = res;
+        });
+
+        await seekClean(renderVid, st.freezeTime);
+        const expFreezeCanvas = document.createElement('canvas');
+        expFreezeCanvas.width = W;
+        expFreezeCanvas.height = H;
+        const expFreezeCtx = expFreezeCanvas.getContext('2d');
+        expFreezeCtx.fillStyle = '#090b10';
+        expFreezeCtx.fillRect(0, 0, W, H);
+        drawScaledVideo(expFreezeCtx, renderVid, 1, W, H);
+
+        if (!st.videoAudioBuffer && st.videoFile) {
+          st.videoAudioBuffer = await decodeFileToAudioBuffer(st.videoFile);
+        }
+
+        const resampledVo = st.voBuffer ? await resampleTo48kStereo(st.voBuffer) : null;
+        const resampledVidAudio = st.videoAudioBuffer ? await resampleTo48kStereo(st.videoAudioBuffer) : null;
+        const hasAudioTrack = (!!resampledVo || !!resampledVidAudio) && typeof AudioEncoder !== 'undefined';
+
+        const muxerConfig = {
+          target: new Mp4Muxer.ArrayBufferTarget(),
+          video: { codec: 'avc', width: W, height: H },
+          fastStart: 'in-memory'
+        };
+        if (hasAudioTrack) {
+          muxerConfig.audio = {
+            codec: 'aac',
+            sampleRate: 48000,
+            numberOfChannels: 2
+          };
+        }
+        const muxer = new Mp4Muxer.Muxer(muxerConfig);
+
+        const vEnc = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: (e) => console.error(e)
+        });
+        vEnc.configure({
+          codec: Math.max(W, H) > 1280 ? 'avc1.64002a' : 'avc1.42E01F',
+          width: W,
+          height: H,
+          bitrate,
+          framerate: fps
+        });
+
+        for (let i = 0; i < totalFrames; i++) {
+          const t = i / fps;
+          const info = evaluateTimeline(t);
+
+          expCtx.fillStyle = '#090b10';
+          expCtx.fillRect(0, 0, W, H);
+
+          if (info.freezeAlpha > 0) {
+            expCtx.save();
+            expCtx.globalAlpha = info.freezeAlpha;
+            expCtx.drawImage(expFreezeCanvas, 0, 0);
+            expCtx.restore();
+          }
+
+          if (info.liveAlpha > 0) {
+            await seekClean(renderVid, info.liveSrcTime);
+            await waitNextVideoFrame(renderVid);
+            if (renderVid.readyState >= 2) {
+              lastGoodCtx.fillStyle = '#090b10';
+              lastGoodCtx.fillRect(0, 0, W, H);
+              drawScaledVideo(lastGoodCtx, renderVid, 1, W, H);
+              hasLastGood = true;
+              drawScaledVideo(expCtx, renderVid, info.liveAlpha, W, H);
+            } else if (hasLastGood) {
+              expCtx.save();
+              expCtx.globalAlpha = info.liveAlpha;
+              expCtx.drawImage(lastGoodCanvas, 0, 0);
+              expCtx.restore();
+            }
+          }
+
+          drawCenterCaption(expCtx, info.captionAlpha, W, H);
+
+          const vf = new VideoFrame(expCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
+          vEnc.encode(vf, { keyFrame: i % fps === 0 });
+          vf.close();
+
+          while (vEnc.encodeQueueSize > 6) {
+            await new Promise((r) => requestAnimationFrame(r));
+          }
+
+          if (i % 5 === 0 || i === totalFrames - 1) {
+            const pct = Math.round((i / totalFrames) * (hasAudioTrack ? 88 : 98));
+            ui.renderBar.style.width = `${pct}%`;
+            ui.renderPct.textContent = `${pct}%`;
+            if (info.phase === 'freeze') ui.renderStatus.textContent = 'Merender bagian freeze hook...';
+            else if (info.phase === 'crossfade') ui.renderStatus.textContent = 'Merender crossfade mulus...';
+            else ui.renderStatus.textContent = 'Merender video utuh dari awal...';
+          }
+        }
+
+        await vEnc.flush();
+        vEnc.close();
+
+        if (hasAudioTrack) {
+          ui.renderStatus.textContent = 'Menggabungkan audio ke MP4...';
+          const sr = 48000;
+          const chs = 2;
+          const totalSamples = Math.ceil(total * sr);
+          const fadeDur = effectiveFadeDur();
+          const fadeStartSample = Math.floor(Math.max(0, st.hookDuration - fadeDur) * sr);
+          const voMaxSamples = resampledVo
+            ? Math.min(resampledVo.length, Math.floor(st.hookDuration * sr))
+            : 0;
+
+          const aEnc = new AudioEncoder({
+            output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+            error: (e) => console.error(e)
+          });
+          aEnc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: chs, bitrate: 128_000 });
+
+          const step = 1024;
+          for (let off = 0; off < totalSamples; off += step) {
+            const n = Math.min(step, totalSamples - off);
+            const buf = new Float32Array(n * chs);
+            for (let c = 0; c < chs; c++) {
+              const voData = resampledVo ? resampledVo.getChannelData(c) : null;
+              const vidData = resampledVidAudio ? resampledVidAudio.getChannelData(c) : null;
+              const dstData = buf.subarray(c * n, (c + 1) * n);
+              for (let k = 0; k < n; k++) {
+                const g = off + k;
+                const voSample = voData && g < voMaxSamples ? (voData[g] || 0) : 0;
+                const vidIdx = g - fadeStartSample;
+                const vidSample = vidData && vidIdx >= 0 && vidIdx < vidData.length ? (vidData[vidIdx] || 0) : 0;
+                dstData[k] = clamp(voSample + vidSample, -1, 1);
+              }
+            }
+            const ad = new AudioData({
+              format: 'f32-planar',
+              sampleRate: sr,
+              numberOfFrames: n,
+              numberOfChannels: chs,
+              timestamp: Math.round((off / sr) * 1_000_000),
+              data: buf
+            });
+            aEnc.encode(ad);
+            ad.close();
+          }
+          await aEnc.flush();
+          aEnc.close();
+        }
+
+        muxer.finalize();
+        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${st.fileName}_${W}x${H}_${fps}fps_v3.4.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        ui.renderBar.style.width = '100%';
+        ui.renderPct.textContent = '100%';
+        ui.renderStatus.textContent = `Selesai (${W}x${H} - ${fps}fps)!`;
+        toast(`Export MP4 ${W}x${H} (${fps}fps) selesai!`, 'success');
+      } catch (err) {
+        console.error(err);
+        toast('Terjadi kendala saat render MP4.', 'error');
+      } finally {
+        if (renderVid) {
+          renderVid.pause();
+          renderVid.src = '';
+        }
+        st.rendering = false;
+        st.simTime = 0;
+        voTriggeredInCycle = false;
+        ui.btnRenderExport.disabled = false;
+        ui.btnPlayPreview.disabled = false;
+
+        if (st.loaded && st.videoUrl) {
+          if (ui.srcVideo.src !== st.videoUrl) {
+            ui.srcVideo.src = st.videoUrl;
+          }
+          await captureFreezeSnapshot(ui.srcVideo, st.freezeTime);
+          ctx.fillStyle = '#090b10';
+          ctx.fillRect(0, 0, st.outW, st.outH);
+          if (freezeSnapReady) {
+            ctx.drawImage(freezeCanvas, 0, 0);
+          }
+          drawCenterCaption(ctx, 1, st.outW, st.outH);
+        }
+      }
+    }
+
+    function loadVideo(file) {
+      if (!file) return;
+      st.fileName = file.name.replace(/\.[^/.]+$/, '');
+      st.videoFile = file;
+      st.videoAudioBuffer = null;
+      if (st.videoUrl) URL.revokeObjectURL(st.videoUrl);
+      st.videoUrl = URL.createObjectURL(file);
+      ui.srcVideo.src = st.videoUrl;
+      ui.srcVideo.load();
+
+      decodeFileToAudioBuffer(file).then((buf) => {
+        if (st.videoFile === file) st.videoAudioBuffer = buf;
+      });
+
+      ui.srcVideo.onloadedmetadata = async () => {
+        st.loaded = true;
+        st.duration = ui.srcVideo.duration || 5.0;
+        st.freezeTime = clamp(0.5, 0, st.duration);
+        st.simTime = 0;
+
+        syncNativeDimensionsAndFps(ui.srcVideo, 30);
+
+        ui.sliderFreezeFrame.max = st.duration.toFixed(1);
+        ui.sliderFreezeFrame.value = st.freezeTime.toFixed(1);
+        ui.freezeFrameTimeLabel.textContent = `${st.freezeTime.toFixed(1)}s`;
+
+        ui.dropView.classList.add('hidden');
+        ui.workView.classList.remove('hidden');
+        ui.uploadLabel.textContent = 'Ganti Video';
+        ui.metaText.textContent = `${file.name} (${st.outW}x${st.outH}, ${st.outFps}fps, ${st.duration.toFixed(1)}s)`;
+
+        await captureFreezeSnapshot(ui.srcVideo, st.freezeTime);
+
+        const measuredFps = await detectVideoFps(ui.srcVideo);
+        syncNativeDimensionsAndFps(ui.srcVideo, measuredFps);
+        ui.metaText.textContent = `${file.name} (${st.outW}x${st.outH}, ${st.outFps}fps, ${st.duration.toFixed(1)}s)`;
+        await captureFreezeSnapshot(ui.srcVideo, st.freezeTime);
+
+        toast(`Dimuat: ${st.outW}x${st.outH} @ ${st.outFps}fps`, 'success');
+      };
+    }
+
+    function init() {
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((ev) => {
+        window.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); });
+      });
+
+      window.addEventListener('drop', (e) => {
+        ui.dropZone.classList.remove('border-sky-400');
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        for (const f of files) {
+          if (f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(f.name)) {
+            handleUploadVoFile(f);
+          } else {
+            loadVideo(f);
+            break;
+          }
+        }
+      });
+
+      ui.dropZone.addEventListener('click', () => ui.videoFileInput.click());
+      ui.dropZone.addEventListener('dragover', () => ui.dropZone.classList.add('border-sky-400'));
+      ui.dropZone.addEventListener('dragleave', () => ui.dropZone.classList.remove('border-sky-400'));
+
+      ui.videoFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) loadVideo(e.target.files[0]);
+      });
+      ui.voFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleUploadVoFile(e.target.files[0]);
+      });
+
+      ui.bitrateSelect.addEventListener('change', (e) => {
+        st.bitrate = parseInt(e.target.value, 10) || 8_000_000;
+      });
+
+      ui.btnPlayPreview.addEventListener('click', () => {
+        if (!st.loaded || st.rendering) return;
+        st.playing = true;
+      });
+      ui.btnPausePreview.addEventListener('click', () => {
+        st.playing = false;
+        stopPreviewVo();
+        if (!ui.srcVideo.paused) ui.srcVideo.pause();
+      });
+
+      ui.sliderFreezeFrame.addEventListener('input', async (e) => {
+        st.freezeTime = parseFloat(e.target.value);
+        ui.freezeFrameTimeLabel.textContent = `${st.freezeTime.toFixed(1)}s`;
+        st.simTime = 0;
+        voTriggeredInCycle = false;
+        if (!ui.srcVideo.paused) ui.srcVideo.pause();
+        await captureFreezeSnapshot(ui.srcVideo, st.freezeTime);
+      });
+
+      ui.btnUseCurrentFrame.addEventListener('click', async () => {
+        const info = evaluateTimeline(st.simTime);
+        const cur = info.phase === 'freeze' ? st.freezeTime : info.liveSrcTime;
+        st.freezeTime = clamp(parseFloat(cur.toFixed(1)), 0, st.duration);
+        ui.sliderFreezeFrame.value = st.freezeTime.toFixed(1);
+        ui.freezeFrameTimeLabel.textContent = `${st.freezeTime.toFixed(1)}s`;
+        st.simTime = 0;
+        voTriggeredInCycle = false;
+        if (!ui.srcVideo.paused) ui.srcVideo.pause();
+        await captureFreezeSnapshot(ui.srcVideo, st.freezeTime);
+        toast(`Frame freeze diset ke ${st.freezeTime.toFixed(1)}s`, 'info');
+      });
+
+      ui.sliderHookDuration.addEventListener('input', (e) => {
+        applyHookDuration(parseFloat(e.target.value), false);
+      });
+
+      ui.sliderFadeDuration.addEventListener('input', (e) => {
+        st.fadeDuration = parseFloat(e.target.value);
+        ui.fadeDurLabel.textContent = `${st.fadeDuration.toFixed(1)}s`;
+      });
+
+      ui.chkSyncVoDur.addEventListener('change', (e) => {
+        st.syncVoDur = e.target.checked;
+        if (st.syncVoDur && st.voBuffer) {
+          applyHookDuration(st.voBuffer.duration || st.hookDuration, true);
+        }
+      });
+
+      ui.fontSelect.addEventListener('change', (e) => { st.fontFamily = e.target.value; });
+      ui.stylePresetSelect.addEventListener('change', (e) => { st.stylePreset = e.target.value; });
+      ui.sliderFontSize.addEventListener('input', (e) => {
+        st.fontSize = parseInt(e.target.value, 10);
+        ui.fontSizeLabel.textContent = `${st.fontSize}px`;
+      });
+
+      ui.btnAutoVo.addEventListener('click', playPreviewVo);
+      ui.btnRenderExport.addEventListener('click', runSeparateRenderAndExport);
+    }
+
+    window.onload = () => {
+      init();
+      requestAnimationFrame(previewLoop);
+    };
+  </script>
+</body>
+</html>

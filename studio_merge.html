@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioMerge v3 — Drag-Drop Urutan, Transisi Aktif & Export Bitrate</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            st: {
+              bg: '#090b0f',
+              panel: '#10141c',
+              card: '#161c28',
+              border: '#242e42',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090b0f; }
+    ::-webkit-scrollbar-thumb { background: #29344a; border-radius: 9999px; }
+
+    input[type="range"].h-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].h-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 9999px;
+      background: #253045;
+    }
+    input[type="range"].h-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #ffffff;
+      margin-top: -4.5px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+    }
+
+    .checker-bg {
+      background-color: #07090d;
+      background-image: radial-gradient(#1a2234 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .clip-dragging {
+      opacity: 0.45;
+      border-color: #f59e0b !important;
+    }
+    .clip-drag-over {
+      border-top: 3px solid #22d3ee !important;
+    }
+  </style>
+</head>
+<body class="bg-st-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <div id="toastBox" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="h-14 bg-st-panel border-b border-st-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center font-black text-slate-950 text-sm shadow">
+        M3
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">StudioMerge v3 <span class="text-amber-400 font-mono text-xs">720×1080</span></h1>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Auto Audio 100% • Transisi Aktif • Auto FPS</span>
+        </div>
+        <p id="metaText" class="text-[11px] text-slate-400 truncate max-w-[240px] sm:max-w-lg">Gabung Hook + Gameplay otomatis, audio asli 100% berurutan, FPS otomatis dari video</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnAddVideoHeader" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition shadow">
+        + Tambah Video
+      </button>
+      <input id="multiVideoInput" type="file" accept="video/*,.mkv" multiple class="hidden" />
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Kiri: Preview 9:16 + Timeline Urutan Klip (Drag & Drop) -->
+    <section class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-st-border">
+
+      <!-- Area Preview -->
+      <div class="flex-1 flex flex-col items-center justify-center p-4 checker-bg overflow-y-auto">
+        <div class="w-full max-w-sm flex items-center justify-between mb-2 px-1 text-xs">
+          <span id="previewClipLabel" class="font-semibold text-slate-200 truncate max-w-[200px]">Belum ada klip</span>
+          <span id="previewTimeLabel" class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-900 text-amber-300 border border-st-border">0.0s / 0.0s</span>
+        </div>
+
+        <div class="relative w-[240px] sm:w-[270px] aspect-[9/16] bg-black rounded-xl border border-st-border overflow-hidden shadow-2xl">
+          <canvas id="outCanvas" width="720" height="1080" class="w-full h-full object-contain"></canvas>
+        </div>
+
+        <!-- Scrubber Timeline -->
+        <div class="w-full max-w-sm mt-2.5 px-1">
+          <input id="scrubberSlider" type="range" min="0" max="100" step="0.02" value="0" class="h-slider w-full" />
+        </div>
+
+        <div class="flex items-center gap-2 mt-2 flex-wrap justify-center">
+          <button id="btnPlayAll" type="button" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+            Putar Gabungan
+          </button>
+          <button id="btnPauseAll" type="button" class="px-3 py-1.5 rounded-lg bg-st-card hover:bg-slate-800 text-slate-200 border border-st-border font-semibold text-xs transition">
+            Jeda
+          </button>
+          <button id="btnResetSeq" type="button" class="px-3 py-1.5 rounded-lg bg-st-card hover:bg-slate-800 text-slate-300 border border-st-border font-semibold text-xs transition">
+            Ulang Awal
+          </button>
+          <button id="btnTestTransition" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 font-bold text-xs transition">
+            Tes Transisi Sekarang
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Daftar Klip & Drag-Drop Urutan -->
+      <div class="bg-st-panel border-t border-st-border p-3.5 space-y-2.5 max-h-[300px] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-300">1. Urutan Video (Drag & Drop Kartu untuk Tukar Posisi)</span>
+          <div class="flex items-center gap-2.5">
+            <span id="totalClipsBadge" class="text-[11px] font-mono text-slate-400">0 klip • 0.0s</span>
+            <button id="btnClearAllClips" type="button" class="text-[11px] text-rose-400 hover:underline hidden">Hapus Semua</button>
+          </div>
+        </div>
+
+        <div id="dropHintBox" class="border-2 border-dashed border-st-border hover:border-amber-400/70 rounded-xl p-5 text-center cursor-pointer transition bg-st-bg/60">
+          <p class="text-xs font-semibold text-slate-300">Drag & drop beberapa file video ke sini (misal: <span class="text-amber-300">hook_only.mp4</span> + klip gameplay)</p>
+          <p class="text-[11px] text-slate-500 mt-1">Atau klik tombol "+ Tambah Video" di kanan atas</p>
+        </div>
+
+        <div id="clipList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- Kanan: Transisi Simple + Export Bitrate (FPS Otomatis dari Video) -->
+    <aside class="w-full lg:w-[400px] xl:w-[430px] bg-st-panel flex flex-col max-h-none lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-4 space-y-3.5">
+
+        <!-- 2. Transisi Simple Antar Klip -->
+        <div class="bg-st-card rounded-xl border border-st-border p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-cyan-300">2. Transisi Simple Antar Klip</span>
+            <span id="transBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/30">crossfade 0.6s</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label for="transTypeSelect" class="text-[10px] text-slate-400 block mb-1">Jenis Transisi</label>
+              <select id="transTypeSelect" class="w-full bg-st-bg border border-st-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none">
+                <option value="none">Tanpa Transisi (Hard Cut)</option>
+                <option value="crossfade" selected>Crossfade (Halus)</option>
+                <option value="flash-white">Flash Putih (Hype)</option>
+                <option value="dip-black">Dip to Black</option>
+                <option value="slide-left">Slide Geser Kiri</option>
+                <option value="zoom-punch">Zoom Punch</option>
+              </select>
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                <span>Durasi Transisi</span>
+                <span id="transDurLabel" class="font-mono text-white font-bold">0.6s</span>
+              </div>
+              <input id="sliderTransDur" type="range" min="0.2" max="1.2" step="0.1" value="0.6" class="h-slider w-full mt-2" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">Audio asli tiap klip otomatis aktif 100% sesuai urutan tanpa perlu pengaturan manual.</p>
+        </div>
+
+        <!-- 3. Pengaturan Export (FPS Otomatis dari Video + Pilihan Bitrate) -->
+        <div class="bg-st-card rounded-xl border border-amber-500/40 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-300">3. Export & Render MP4</span>
+            <span id="exportSpecBadge" class="text-[10px] font-mono text-amber-200">Auto FPS • 10 Mbps</span>
+          </div>
+
+          <div>
+            <label for="bitrateSelect" class="text-[10px] text-slate-400 block mb-1">Bitrate Video</label>
+            <select id="bitrateSelect" class="w-full bg-st-bg border border-st-border rounded-lg px-2.5 py-1.5 text-xs text-white outline-none">
+              <option value="5000000">5 Mbps (Ringan / Hemat Kuota)</option>
+              <option value="10000000" selected>10 Mbps (Tajam Standar)</option>
+              <option value="16000000">16 Mbps (High Quality)</option>
+              <option value="24000000">24 Mbps (Ultra)</option>
+            </select>
+            <p id="detectedFpsInfo" class="text-[11px] font-mono text-slate-400 mt-1.5">FPS terdeteksi otomatis: menunggu video...</p>
+          </div>
+
+          <div id="renderBox" class="hidden space-y-1.5 bg-st-bg p-2.5 rounded-lg border border-st-border">
+            <div class="flex justify-between text-[11px]">
+              <span id="renderStatus" class="text-amber-300 font-medium">Menyiapkan render...</span>
+              <span id="renderPct" class="font-mono text-white font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="renderBar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-100" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <button id="btnExportMerge" type="button" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm tracking-wide shadow-lg transition">
+            GABUNG & EXPORT MP4 SEKARANG
+          </button>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const OUT_W = 720;
+    const OUT_H = 1080;
+    const AUTO_ORIG_VOL = 1.0;
+
+    const st = {
+      clips: [],
+      transType: 'crossfade',
+      transDur: 0.6,
+      detectedFps: 30,
+      exportBitrate: 10_000_000,
+      playing: false,
+      rendering: false,
+      importing: false,
+      playTime: 0,
+      dragSrcIdx: null,
+      previewAudioCtx: null,
+      previewClipSources: [],
+      clipCanvasMap: new Map()
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const ui = {
+      btnAddVideoHeader: $('btnAddVideoHeader'),
+      multiVideoInput: $('multiVideoInput'),
+      dropHintBox: $('dropHintBox'),
+      clipList: $('clipList'),
+      totalClipsBadge: $('totalClipsBadge'),
+      btnClearAllClips: $('btnClearAllClips'),
+      previewClipLabel: $('previewClipLabel'),
+      previewTimeLabel: $('previewTimeLabel'),
+      outCanvas: $('outCanvas'),
+      scrubberSlider: $('scrubberSlider'),
+      btnPlayAll: $('btnPlayAll'),
+      btnPauseAll: $('btnPauseAll'),
+      btnResetSeq: $('btnResetSeq'),
+      btnTestTransition: $('btnTestTransition'),
+      transTypeSelect: $('transTypeSelect'),
+      sliderTransDur: $('sliderTransDur'),
+      transDurLabel: $('transDurLabel'),
+      transBadge: $('transBadge'),
+      bitrateSelect: $('bitrateSelect'),
+      exportSpecBadge: $('exportSpecBadge'),
+      detectedFpsInfo: $('detectedFpsInfo'),
+      renderBox: $('renderBox'),
+      renderStatus: $('renderStatus'),
+      renderPct: $('renderPct'),
+      renderBar: $('renderBar'),
+      btnExportMerge: $('btnExportMerge'),
+      toastBox: $('toastBox')
+    };
+
+    const ctx = ui.outCanvas.getContext('2d');
+
+    function toast(msg, type = 'info') {
+      const map = {
+        info: 'border-cyan-500/40 bg-slate-900 text-cyan-200',
+        success: 'border-emerald-500/40 bg-slate-900 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `px-3.5 py-2 rounded-xl border text-xs font-medium shadow-xl ${map[type] || map.info}`;
+      div.textContent = msg;
+      ui.toastBox.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 250); }, 2600);
+    }
+
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    function getEffectiveTransDur() {
+      return st.transType === 'none' ? 0 : st.transDur;
+    }
+
+    async function detectVideoFps(vid) {
+      if (typeof vid.requestVideoFrameCallback !== 'function' || !vid.duration || vid.duration < 0.25) {
+        return 30;
+      }
+      return await new Promise((resolve) => {
+        let count = 0;
+        let firstMediaTime = null;
+        let lastMediaTime = null;
+        let done = false;
+        const wasPaused = vid.paused;
+
+        const finish = (fpsVal) => {
+          if (done) return;
+          done = true;
+          vid.pause();
+          if (wasPaused) vid.currentTime = 0;
+          const rounded = fpsVal && isFinite(fpsVal) && fpsVal >= 15 && fpsVal <= 120
+            ? Math.round(fpsVal)
+            : 30;
+          resolve(rounded);
+        };
+
+        const timer = setTimeout(() => {
+          if (count >= 2 && firstMediaTime !== null && lastMediaTime !== null && lastMediaTime > firstMediaTime) {
+            finish((count - 1) / (lastMediaTime - firstMediaTime));
+          } else {
+            finish(30);
+          }
+        }, 550);
+
+        const stepCb = (_now, metadata) => {
+          if (done) return;
+          count++;
+          if (firstMediaTime === null) firstMediaTime = metadata.mediaTime;
+          lastMediaTime = metadata.mediaTime;
+          if (count >= 6 && lastMediaTime > firstMediaTime) {
+            clearTimeout(timer);
+            finish((count - 1) / (lastMediaTime - firstMediaTime));
+            return;
+          }
+          vid.requestVideoFrameCallback(stepCb);
+        };
+
+        vid.currentTime = 0;
+        vid.requestVideoFrameCallback(stepCb);
+        vid.play().catch(() => {
+          clearTimeout(timer);
+          finish(30);
+        });
+      });
+    }
+
+    function updateExportSpecBadge() {
+      const mbps = Math.round(st.exportBitrate / 1_000_000);
+      ui.exportSpecBadge.textContent = `${st.detectedFps} FPS • ${mbps} Mbps`;
+      ui.detectedFpsInfo.textContent = st.clips.length
+        ? `FPS terdeteksi otomatis: ${st.detectedFps} FPS (mengikuti klip #1)`
+        : 'FPS terdeteksi otomatis: menunggu video...';
+    }
+
+    function buildTimelineSegments() {
+      const segs = [];
+      let cursor = 0;
+      const td = getEffectiveTransDur();
+
+      st.clips.forEach((clip, idx) => {
+        const prevClip = idx > 0 ? st.clips[idx - 1] : null;
+        const overlap = (idx > 0 && td > 0)
+          ? Math.min(td, clip.duration * 0.45, prevClip.duration * 0.45)
+          : 0;
+        const start = Math.max(0, cursor - overlap);
+        const end = start + clip.duration;
+        segs.push({
+          clip,
+          index: idx,
+          start,
+          end,
+          transStart: start,
+          transEnd: start + overlap,
+          hasTransitionIn: idx > 0 && overlap > 0
+        });
+        cursor = end;
+      });
+
+      const totalDuration = segs.length ? segs[segs.length - 1].end : 0;
+      return { segs, totalDuration };
+    }
+
+    function updateSummaryBadges() {
+      const { totalDuration } = buildTimelineSegments();
+      ui.totalClipsBadge.textContent = `${st.clips.length} klip • ${totalDuration.toFixed(1)}s`;
+      ui.dropHintBox.classList.toggle('hidden', st.clips.length > 0);
+      ui.btnClearAllClips.classList.toggle('hidden', st.clips.length === 0);
+      ui.scrubberSlider.max = Math.max(0.1, totalDuration).toFixed(2);
+    }
+
+    async function decodeAudioFromFile(file) {
+      try {
+        const ab = await file.arrayBuffer();
+        const actx = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await actx.decodeAudioData(ab);
+        await actx.close();
+        return decoded;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function getOrCreateClipCanvas(clipId) {
+      let c = st.clipCanvasMap.get(clipId);
+      if (!c) {
+        c = document.createElement('canvas');
+        c.width = OUT_W;
+        c.height = OUT_H;
+        st.clipCanvasMap.set(clipId, c);
+      }
+      return c;
+    }
+
+    function renderVideoToOffscreen(clipId, vid) {
+      const off = getOrCreateClipCanvas(clipId);
+      const octx = off.getContext('2d');
+      octx.fillStyle = '#090b0f';
+      octx.fillRect(0, 0, OUT_W, OUT_H);
+
+      if (vid && vid.readyState >= 2) {
+        const vw = vid.videoWidth || 1280;
+        const vh = vid.videoHeight || 720;
+        const scale = Math.min(OUT_W / vw, OUT_H / vh);
+        const dw = Math.round(vw * scale);
+        const dh = Math.round(vh * scale);
+        const dx = Math.round((OUT_W - dw) / 2);
+        const dy = Math.round((OUT_H - dh) / 2);
+        octx.drawImage(vid, dx, dy, dw, dh);
+      }
+      return off;
+    }
+
+    async function addVideoFiles(fileList) {
+      if (!fileList || !fileList.length || st.importing) return;
+      st.importing = true;
+      let addedCount = 0;
+
+      try {
+        for (const file of fileList) {
+          if (!file.type.startsWith('video/') && !/\.(mp4|mov|mkv|webm|avi)$/i.test(file.name)) continue;
+
+          const isDup = st.clips.some(
+            c => c.name === file.name && c.size === file.size && c.lastModified === file.lastModified
+          );
+          if (isDup) continue;
+
+          const url = URL.createObjectURL(file);
+          const vid = document.createElement('video');
+          vid.src = url;
+          vid.muted = true;
+          vid.loop = false;
+          vid.playsInline = true;
+          vid.preload = 'auto';
+
+          await new Promise((res) => {
+            vid.onloadedmetadata = res;
+            vid.onerror = res;
+          });
+
+          const duration = vid.duration && isFinite(vid.duration) ? vid.duration : 3.0;
+          vid.currentTime = 0;
+
+          if (st.clips.length === 0 && addedCount === 0) {
+            st.detectedFps = await detectVideoFps(vid);
+            vid.currentTime = 0;
+          }
+
+          const audioBuffer = await decodeAudioFromFile(file);
+
+          st.clips.push({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            size: file.size,
+            lastModified: file.lastModified,
+            url,
+            file,
+            duration,
+            videoEl: vid,
+            audioBuffer
+          });
+          addedCount++;
+        }
+
+        renderClipList();
+        updateSummaryBadges();
+        updateExportSpecBadge();
+        if (addedCount > 0) {
+          toast(`${addedCount} klip video ditambahkan!`, 'success');
+        }
+      } finally {
+        st.importing = false;
+      }
+    }
+
+    function renderClipList() {
+      ui.clipList.innerHTML = '';
+      st.clips.forEach((clip, idx) => {
+        const row = document.createElement('div');
+        row.draggable = true;
+        row.dataset.idx = idx;
+        row.className = 'flex items-center justify-between gap-2 bg-st-card border border-st-border hover:border-amber-400/50 rounded-xl px-3 py-2 cursor-grab active:cursor-grabbing transition';
+
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="text-slate-500 font-mono text-xs select-none">☰</span>
+            <span class="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-white truncate">${clip.name}</p>
+              <p class="text-[10px] font-mono text-slate-400">${clip.duration.toFixed(1)}s ${clip.audioBuffer ? '• Audio 100%' : '• Tanpa Audio'}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-act="up" class="px-2 py-1 rounded bg-st-bg hover:bg-slate-800 text-[10px] text-slate-300 border border-st-border" title="Geser Naik">↑</button>
+            <button type="button" data-act="down" class="px-2 py-1 rounded bg-st-bg hover:bg-slate-800 text-[10px] text-slate-300 border border-st-border" title="Geser Turun">↓</button>
+            <button type="button" data-act="del" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 text-[10px] text-rose-300 border border-rose-500/30" title="Hapus">✕</button>
+          </div>
+        `;
+
+        row.addEventListener('dragstart', (e) => {
+          st.dragSrcIdx = idx;
+          row.classList.add('clip-dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('clip-dragging');
+          document.querySelectorAll('#clipList > div').forEach(el => el.classList.remove('clip-drag-over'));
+        });
+        row.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          row.classList.add('clip-drag-over');
+        });
+        row.addEventListener('dragleave', () => {
+          row.classList.remove('clip-drag-over');
+        });
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          row.classList.remove('clip-drag-over');
+          const targetIdx = idx;
+          if (st.dragSrcIdx === null || st.dragSrcIdx === targetIdx) return;
+          const [moved] = st.clips.splice(st.dragSrcIdx, 1);
+          st.clips.splice(targetIdx, 0, moved);
+          st.dragSrcIdx = null;
+          stopPreviewAudio();
+          st.playTime = 0;
+          renderClipList();
+          updateSummaryBadges();
+          toast('Urutan klip diperbarui!', 'info');
+        });
+
+        row.querySelector('[data-act="up"]').addEventListener('click', () => {
+          if (idx === 0) return;
+          [st.clips[idx - 1], st.clips[idx]] = [st.clips[idx], st.clips[idx - 1]];
+          renderClipList();
+          updateSummaryBadges();
+        });
+        row.querySelector('[data-act="down"]').addEventListener('click', () => {
+          if (idx >= st.clips.length - 1) return;
+          [st.clips[idx + 1], st.clips[idx]] = [st.clips[idx], st.clips[idx + 1]];
+          renderClipList();
+          updateSummaryBadges();
+        });
+        row.querySelector('[data-act="del"]').addEventListener('click', () => {
+          URL.revokeObjectURL(clip.url);
+          st.clipCanvasMap.delete(clip.id);
+          st.clips.splice(idx, 1);
+          stopPreviewAudio();
+          st.playTime = 0;
+          renderClipList();
+          updateSummaryBadges();
+          updateExportSpecBadge();
+        });
+
+        ui.clipList.appendChild(row);
+      });
+    }
+
+    function stopPreviewAudio() {
+      if (st.previewAudioCtx) {
+        try { st.previewAudioCtx.close(); } catch (e) {}
+        st.previewAudioCtx = null;
+      }
+      st.previewClipSources = [];
+    }
+
+    async function startPreviewAudioFrom(startSec = 0) {
+      stopPreviewAudio();
+      const { segs } = buildTimelineSegments();
+      if (!segs.length) return;
+
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      const actx = new AudioCtxClass();
+      if (actx.state === 'suspended') {
+        await actx.resume();
+      }
+      st.previewAudioCtx = actx;
+
+      segs.forEach((s) => {
+        if (!s.clip.audioBuffer) return;
+        const clipEnd = s.start + s.clip.duration;
+        if (clipEnd <= startSec) return;
+
+        const src = actx.createBufferSource();
+        src.buffer = s.clip.audioBuffer;
+        const gain = actx.createGain();
+        gain.gain.value = AUTO_ORIG_VOL;
+        src.connect(gain);
+        gain.connect(actx.destination);
+
+        if (startSec >= s.start) {
+          const offset = clamp(startSec - s.start, 0, Math.max(0, s.clip.duration - 0.05));
+          const rem = Math.max(0.05, s.clip.duration - offset);
+          src.start(0, offset, rem);
+        } else {
+          const delay = s.start - startSec;
+          src.start(actx.currentTime + delay, 0, s.clip.duration);
+        }
+        st.previewClipSources.push(src);
+      });
+    }
+
+    function drawLayerCanvas(targetCtx, layerCanvas, alpha = 1, offsetX = 0, scaleMul = 1) {
+      targetCtx.save();
+      targetCtx.globalAlpha = clamp(alpha, 0, 1);
+      if (scaleMul !== 1) {
+        const cx = OUT_W / 2 + offsetX;
+        const cy = OUT_H / 2;
+        targetCtx.translate(cx, cy);
+        targetCtx.scale(scaleMul, scaleMul);
+        targetCtx.drawImage(layerCanvas, -OUT_W / 2, -OUT_H / 2, OUT_W, OUT_H);
+      } else {
+        targetCtx.drawImage(layerCanvas, offsetX, 0, OUT_W, OUT_H);
+      }
+      targetCtx.restore();
+    }
+
+    function drawTransitionBadgeOverlay(targetCtx, name, progress) {
+      targetCtx.save();
+      const barW = Math.round(OUT_W * 0.62);
+      const barX = Math.round((OUT_W - barW) / 2);
+      const barY = 44;
+
+      targetCtx.fillStyle = 'rgba(9, 11, 15, 0.85)';
+      targetCtx.fillRect(barX - 10, barY - 24, barW + 20, 36);
+
+      targetCtx.fillStyle = '#22d3ee';
+      targetCtx.font = 'bold 18px Inter, sans-serif';
+      targetCtx.textAlign = 'center';
+      targetCtx.fillText(`TRANSISI: ${name.toUpperCase()} (${Math.round(progress * 100)}%)`, OUT_W / 2, barY - 2);
+
+      targetCtx.fillStyle = '#1e293b';
+      targetCtx.fillRect(barX, barY + 5, barW, 5);
+      targetCtx.fillStyle = '#22d3ee';
+      targetCtx.fillRect(barX, barY + 5, Math.round(barW * progress), 5);
+      targetCtx.restore();
+    }
+
+    function findTransitionAtTime(segs, t) {
+      for (let i = 1; i < segs.length; i++) {
+        const s = segs[i];
+        if (s.hasTransitionIn && t >= s.transStart && t < s.transEnd) {
+          const span = Math.max(0.01, s.transEnd - s.transStart);
+          return {
+            prevSeg: segs[i - 1],
+            nextSeg: s,
+            progress: clamp((t - s.transStart) / span, 0, 1)
+          };
+        }
+      }
+      return null;
+    }
+
+    function drawCompositeAtTime(targetCtx, t, useRenderVideos = null, showTransIndicator = true) {
+      targetCtx.fillStyle = '#090b0f';
+      targetCtx.fillRect(0, 0, OUT_W, OUT_H);
+
+      const { segs } = buildTimelineSegments();
+      if (!segs.length) return null;
+
+      const transInfo = st.transType !== 'none' ? findTransitionAtTime(segs, t) : null;
+
+      if (transInfo) {
+        const { prevSeg, nextSeg, progress } = transInfo;
+        const prevVid = useRenderVideos ? useRenderVideos[prevSeg.index] : prevSeg.clip.videoEl;
+        const nextVid = useRenderVideos ? useRenderVideos[nextSeg.index] : nextSeg.clip.videoEl;
+        const prevLayer = renderVideoToOffscreen(prevSeg.clip.id, prevVid);
+        const nextLayer = renderVideoToOffscreen(nextSeg.clip.id, nextVid);
+        const type = st.transType;
+
+        if (type === 'crossfade') {
+          drawLayerCanvas(targetCtx, prevLayer, 1 - progress, 0, 1);
+          drawLayerCanvas(targetCtx, nextLayer, progress, 0, 1);
+        } else if (type === 'flash-white') {
+          if (progress < 0.5) {
+            drawLayerCanvas(targetCtx, prevLayer, 1, 0, 1);
+          } else {
+            drawLayerCanvas(targetCtx, nextLayer, 1, 0, 1);
+          }
+          const flashAlpha = 1 - Math.abs(progress - 0.5) * 2;
+          targetCtx.fillStyle = `rgba(255, 255, 255, ${flashAlpha.toFixed(3)})`;
+          targetCtx.fillRect(0, 0, OUT_W, OUT_H);
+        } else if (type === 'dip-black') {
+          if (progress < 0.5) {
+            drawLayerCanvas(targetCtx, prevLayer, 1 - progress * 2, 0, 1);
+          } else {
+            drawLayerCanvas(targetCtx, nextLayer, (progress - 0.5) * 2, 0, 1);
+          }
+        } else if (type === 'slide-left') {
+          const shift = Math.round(OUT_W * progress);
+          drawLayerCanvas(targetCtx, prevLayer, 1, -shift, 1);
+          drawLayerCanvas(targetCtx, nextLayer, 1, OUT_W - shift, 1);
+        } else if (type === 'zoom-punch') {
+          if (progress < 0.5) {
+            drawLayerCanvas(targetCtx, prevLayer, 1, 0, 1 + progress * 0.4);
+          } else {
+            drawLayerCanvas(targetCtx, nextLayer, 1, 0, 1.2 - (progress - 0.5) * 0.4);
+          }
+        } else {
+          drawLayerCanvas(targetCtx, nextLayer, 1, 0, 1);
+        }
+
+        if (showTransIndicator && !useRenderVideos) {
+          drawTransitionBadgeOverlay(targetCtx, type, progress);
+        }
+        return nextSeg;
+      }
+
+      let activeSeg = segs[0];
+      for (let i = 0; i < segs.length; i++) {
+        if (t >= segs[i].start && t <= segs[i].end) {
+          activeSeg = segs[i];
+          break;
+        }
+      }
+      const activeVid = useRenderVideos ? useRenderVideos[activeSeg.index] : activeSeg.clip.videoEl;
+      const activeLayer = renderVideoToOffscreen(activeSeg.clip.id, activeVid);
+      drawLayerCanvas(targetCtx, activeLayer, 1, 0, 1);
+      return activeSeg;
+    }
+
+    async function jumpToNextTransitionPreview() {
+      const { segs } = buildTimelineSegments();
+      if (segs.length < 2) {
+        toast('Tambahkan minimal 2 klip untuk mengetes transisi antar klip.', 'warn');
+        return;
+      }
+      if (st.transType === 'none') {
+        st.transType = 'crossfade';
+        ui.transTypeSelect.value = 'crossfade';
+        ui.transBadge.textContent = `crossfade ${st.transDur.toFixed(1)}s`;
+        updateSummaryBadges();
+      }
+
+      const { segs: updatedSegs } = buildTimelineSegments();
+      const targetSeg = updatedSegs.find(s => s.index > 0 && s.transStart > st.playTime + 0.05) || updatedSegs[1];
+      const prevSeg = updatedSegs[targetSeg.index - 1];
+      const midTransT = targetSeg.transStart + Math.max(0.05, (targetSeg.transEnd - targetSeg.transStart) * 0.45);
+
+      st.playing = false;
+      stopPreviewAudio();
+      st.playTime = midTransT;
+
+      if (prevSeg) {
+        await seekClean(prevSeg.clip.videoEl, clamp(midTransT - prevSeg.start, 0, Math.max(0, prevSeg.clip.duration - 0.03)));
+      }
+      await seekClean(targetSeg.clip.videoEl, clamp(midTransT - targetSeg.start, 0, Math.max(0, targetSeg.clip.duration - 0.03)));
+
+      drawCompositeAtTime(ctx, st.playTime, null, true);
+      toast(`Menampilkan frame transisi ${st.transType} (#${prevSeg.index + 1} → #${targetSeg.index + 1})`, 'info');
+    }
+
+    let lastTs = null;
+    function previewLoop(ts) {
+      if (lastTs === null) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (!st.rendering) {
+        const { segs, totalDuration } = buildTimelineSegments();
+        if (!segs.length) {
+          ctx.fillStyle = '#090b0f';
+          ctx.fillRect(0, 0, OUT_W, OUT_H);
+          ui.previewClipLabel.textContent = 'Belum ada klip';
+          ui.previewTimeLabel.textContent = '0.0s / 0.0s';
+        } else {
+          if (st.playing) {
+            st.playTime += dt;
+            if (st.playTime >= totalDuration) {
+              st.playTime = totalDuration;
+              st.playing = false;
+              stopPreviewAudio();
+              segs.forEach(s => { if (!s.clip.videoEl.paused) s.clip.videoEl.pause(); });
+            }
+          }
+
+          const transInfo = st.transType !== 'none' ? findTransitionAtTime(segs, st.playTime) : null;
+
+          // Saat berada tepat di dalam masa transisi dan sedang memutar, tahan kedua video di posisi frame yang sesuai agar tidak bentrok play/ended
+          if (st.playing && transInfo) {
+            const pLocal = clamp(st.playTime - transInfo.prevSeg.start, 0, Math.max(0, transInfo.prevSeg.clip.duration - 0.03));
+            const nLocal = clamp(st.playTime - transInfo.nextSeg.start, 0, Math.max(0, transInfo.nextSeg.clip.duration - 0.03));
+            if (!transInfo.prevSeg.clip.videoEl.paused) transInfo.prevSeg.clip.videoEl.pause();
+            if (!transInfo.nextSeg.clip.videoEl.paused) transInfo.nextSeg.clip.videoEl.pause();
+            if (Math.abs(transInfo.prevSeg.clip.videoEl.currentTime - pLocal) > 0.03) {
+              transInfo.prevSeg.clip.videoEl.currentTime = pLocal;
+            }
+            if (Math.abs(transInfo.nextSeg.clip.videoEl.currentTime - nLocal) > 0.03) {
+              transInfo.nextSeg.clip.videoEl.currentTime = nLocal;
+            }
+          } else {
+            segs.forEach((s) => {
+              const vid = s.clip.videoEl;
+              const inOwnClip = st.playTime >= s.start - 0.03 && st.playTime <= s.end + 0.03;
+              if (inOwnClip) {
+                const localT = clamp(st.playTime - s.start, 0, Math.max(0, s.clip.duration - 0.02));
+                if (st.playing && st.playTime < s.end - 0.02) {
+                  if (vid.paused) {
+                    vid.currentTime = localT;
+                    vid.play().catch(() => {});
+                  } else if (Math.abs(vid.currentTime - localT) > 0.25) {
+                    vid.currentTime = localT;
+                  }
+                } else {
+                  if (!vid.paused) vid.pause();
+                  if (Math.abs(vid.currentTime - localT) > 0.04) {
+                    vid.currentTime = localT;
+                  }
+                }
+              } else if (!vid.paused) {
+                vid.pause();
+              }
+            });
+          }
+
+          const activeSeg = drawCompositeAtTime(ctx, st.playTime, null, true);
+          if (activeSeg) {
+            ui.previewClipLabel.textContent = transInfo
+              ? `Transisi #${transInfo.prevSeg.index + 1} → #${transInfo.nextSeg.index + 1}`
+              : `#${activeSeg.index + 1} ${activeSeg.clip.name}`;
+          }
+          ui.previewTimeLabel.textContent = `${st.playTime.toFixed(1)}s / ${totalDuration.toFixed(1)}s`;
+          ui.scrubberSlider.value = st.playTime.toFixed(2);
+        }
+      }
+      requestAnimationFrame(previewLoop);
+    }
+
+    async function seekClean(vid, targetSec) {
+      const clamped = clamp(targetSec, 0, Math.max(0, (vid.duration || 1) - 0.02));
+      if (Math.abs(vid.currentTime - clamped) < 0.02) return;
+      await new Promise((res) => {
+        const done = () => { vid.removeEventListener('seeked', done); res(); };
+        vid.addEventListener('seeked', done);
+        vid.currentTime = clamped;
+      });
+    }
+
+    async function exportMergedMp4() {
+      if (!st.clips.length || st.rendering) {
+        toast('Tambahkan minimal 1 klip video terlebih dahulu.', 'warn');
+        return;
+      }
+      if (typeof VideoEncoder === 'undefined' || typeof Mp4Muxer === 'undefined') {
+        toast('Gunakan Google Chrome atau Microsoft Edge terbaru untuk export MP4.', 'error');
+        return;
+      }
+
+      st.rendering = true;
+      st.playing = false;
+      stopPreviewAudio();
+      st.clips.forEach(c => { if (!c.videoEl.paused) c.videoEl.pause(); });
+
+      ui.btnExportMerge.disabled = true;
+      ui.btnPlayAll.disabled = true;
+      ui.renderBox.classList.remove('hidden');
+
+      try {
+        const fps = st.detectedFps || 30;
+        const bitrate = st.exportBitrate;
+        const { segs, totalDuration } = buildTimelineSegments();
+        const totalFrames = Math.max(1, Math.round(totalDuration * fps));
+        const frameDurUs = Math.round(1_000_000 / fps);
+
+        const expCanvas = document.createElement('canvas');
+        expCanvas.width = OUT_W;
+        expCanvas.height = OUT_H;
+        const expCtx = expCanvas.getContext('2d');
+
+        const renderVids = [];
+        for (const c of st.clips) {
+          const rv = document.createElement('video');
+          rv.src = c.url;
+          rv.muted = true;
+          rv.playsInline = true;
+          rv.preload = 'auto';
+          await new Promise((res) => { rv.onloadeddata = res; });
+          renderVids.push(rv);
+        }
+
+        const sr = 44100;
+        const chs = 2;
+        const hasAnyAudio = st.clips.some(c => c.audioBuffer);
+
+        const muxerConfig = {
+          target: new Mp4Muxer.ArrayBufferTarget(),
+          video: { codec: 'avc', width: OUT_W, height: OUT_H },
+          fastStart: 'in-memory'
+        };
+        if (hasAnyAudio) {
+          muxerConfig.audio = { codec: 'aac', sampleRate: sr, numberOfChannels: chs };
+        }
+        const muxer = new Mp4Muxer.Muxer(muxerConfig);
+
+        const vEnc = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: (e) => console.error(e)
+        });
+        vEnc.configure({ codec: 'avc1.64002a', width: OUT_W, height: OUT_H, bitrate, framerate: fps });
+
+        for (let i = 0; i < totalFrames; i++) {
+          const t = i / fps;
+          const transInfo = st.transType !== 'none' ? findTransitionAtTime(segs, t) : null;
+
+          if (transInfo) {
+            const pLocal = clamp(t - transInfo.prevSeg.start, 0, transInfo.prevSeg.clip.duration);
+            const nLocal = clamp(t - transInfo.nextSeg.start, 0, transInfo.nextSeg.clip.duration);
+            await seekClean(renderVids[transInfo.prevSeg.index], pLocal);
+            await seekClean(renderVids[transInfo.nextSeg.index], nLocal);
+          } else {
+            for (let sIdx = 0; sIdx < segs.length; sIdx++) {
+              const s = segs[sIdx];
+              if (t >= s.start && t <= s.end) {
+                const localT = clamp(t - s.start, 0, s.clip.duration);
+                await seekClean(renderVids[sIdx], localT);
+                break;
+              }
+            }
+          }
+
+          drawCompositeAtTime(expCtx, t, renderVids, false);
+
+          const vf = new VideoFrame(expCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
+          vEnc.encode(vf, { keyFrame: i % fps === 0 });
+          vf.close();
+
+          if (i % 5 === 0 || i === totalFrames - 1) {
+            const pct = Math.round(((i + 1) / totalFrames) * (hasAnyAudio ? 85 : 98));
+            ui.renderBar.style.width = `${pct}%`;
+            ui.renderPct.textContent = `${pct}%`;
+            ui.renderStatus.textContent = `Merender ${fps} FPS • frame ${i + 1}/${totalFrames}...`;
+          }
+        }
+
+        await vEnc.flush();
+        vEnc.close();
+        renderVids.forEach(rv => { rv.src = ''; });
+
+        if (hasAnyAudio && typeof AudioEncoder !== 'undefined') {
+          ui.renderStatus.textContent = 'Menggabungkan audio asli 100% sesuai urutan...';
+          const totalSamples = Math.ceil(totalDuration * sr);
+          const mixCtx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(chs, totalSamples, sr);
+
+          segs.forEach((s) => {
+            if (!s.clip.audioBuffer) return;
+            const srcNode = mixCtx.createBufferSource();
+            srcNode.buffer = s.clip.audioBuffer;
+            const gainNode = mixCtx.createGain();
+            gainNode.gain.value = AUTO_ORIG_VOL;
+            srcNode.connect(gainNode);
+            gainNode.connect(mixCtx.destination);
+            srcNode.start(s.start, 0, s.clip.duration);
+          });
+
+          const renderedMix = await mixCtx.startRendering();
+
+          const aEnc = new AudioEncoder({
+            output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+            error: (e) => console.error(e)
+          });
+          aEnc.configure({ codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: chs, bitrate: 160_000 });
+
+          const step = 1024;
+          for (let off = 0; off < totalSamples; off += step) {
+            const n = Math.min(step, totalSamples - off);
+            const buf = new Float32Array(n * chs);
+            for (let c = 0; c < chs; c++) {
+              const chData = renderedMix.getChannelData(c);
+              buf.set(chData.subarray(off, off + n), c * n);
+            }
+            const ad = new AudioData({
+              format: 'f32-planar',
+              sampleRate: sr,
+              numberOfFrames: n,
+              numberOfChannels: chs,
+              timestamp: Math.round((off / sr) * 1_000_000),
+              data: buf
+            });
+            aEnc.encode(ad);
+            ad.close();
+          }
+          await aEnc.flush();
+          aEnc.close();
+        }
+
+        muxer.finalize();
+        const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `studiomerge_${fps}fps_${Math.round(bitrate/1e6)}mbps_${Date.now()}.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        ui.renderBar.style.width = '100%';
+        ui.renderPct.textContent = '100%';
+        ui.renderStatus.textContent = `Selesai! (${fps} FPS • ${Math.round(bitrate/1e6)} Mbps)`;
+        toast('Export MP4 gabungan selesai!', 'success');
+      } catch (err) {
+        console.error(err);
+        toast('Terjadi kendala saat render MP4 gabungan.', 'error');
+      } finally {
+        st.rendering = false;
+        ui.btnExportMerge.disabled = false;
+        ui.btnPlayAll.disabled = false;
+      }
+    }
+
+    function init() {
+      updateExportSpecBadge();
+
+      ['dragenter', 'dragover', 'dragleave'].forEach((ev) => {
+        window.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); });
+      });
+
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (st.dragSrcIdx !== null) return;
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length) addVideoFiles(files);
+      });
+
+      ui.btnAddVideoHeader.addEventListener('click', () => {
+        ui.multiVideoInput.value = '';
+        ui.multiVideoInput.click();
+      });
+
+      ui.dropHintBox.addEventListener('click', () => {
+        ui.multiVideoInput.value = '';
+        ui.multiVideoInput.click();
+      });
+
+      ui.multiVideoInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) addVideoFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      ui.btnClearAllClips.addEventListener('click', () => {
+        stopPreviewAudio();
+        st.playing = false;
+        st.playTime = 0;
+        st.clips.forEach(c => {
+          URL.revokeObjectURL(c.url);
+          st.clipCanvasMap.delete(c.id);
+        });
+        st.clips = [];
+        st.detectedFps = 30;
+        renderClipList();
+        updateSummaryBadges();
+        updateExportSpecBadge();
+      });
+
+      ui.scrubberSlider.addEventListener('input', async (e) => {
+        st.playTime = parseFloat(e.target.value) || 0;
+        if (st.playing) {
+          await startPreviewAudioFrom(st.playTime);
+        }
+      });
+
+      ui.btnPlayAll.addEventListener('click', async () => {
+        const { totalDuration } = buildTimelineSegments();
+        if (!st.clips.length || st.rendering) return;
+        if (st.playTime >= totalDuration - 0.05) {
+          st.playTime = 0;
+        }
+        st.playing = true;
+        await startPreviewAudioFrom(st.playTime);
+      });
+
+      ui.btnPauseAll.addEventListener('click', () => {
+        st.playing = false;
+        stopPreviewAudio();
+        st.clips.forEach(c => { if (!c.videoEl.paused) c.videoEl.pause(); });
+      });
+
+      ui.btnResetSeq.addEventListener('click', async () => {
+        st.playTime = 0;
+        st.clips.forEach(c => { c.videoEl.currentTime = 0; });
+        if (st.playing) {
+          await startPreviewAudioFrom(0);
+        }
+      });
+
+      ui.btnTestTransition.addEventListener('click', jumpToNextTransitionPreview);
+
+      ui.transTypeSelect.addEventListener('change', (e) => {
+        st.transType = e.target.value;
+        ui.transBadge.textContent = st.transType === 'none' ? 'Hard Cut' : `${st.transType} ${st.transDur.toFixed(1)}s`;
+        updateSummaryBadges();
+      });
+
+      ui.sliderTransDur.addEventListener('input', (e) => {
+        st.transDur = parseFloat(e.target.value);
+        ui.transDurLabel.textContent = `${st.transDur.toFixed(1)}s`;
+        ui.transBadge.textContent = st.transType === 'none' ? 'Hard Cut' : `${st.transType} ${st.transDur.toFixed(1)}s`;
+        updateSummaryBadges();
+      });
+
+      ui.bitrateSelect.addEventListener('change', (e) => {
+        st.exportBitrate = parseInt(e.target.value, 10) || 10_000_000;
+        updateExportSpecBadge();
+      });
+
+      ui.btnExportMerge.addEventListener('click', exportMergedMp4);
+    }
+
+    window.onload = () => {
+      init();
+      requestAnimationFrame(previewLoop);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioGrade — Alight Motion XML Look & Color Grading Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            grade: {
+              bg: '#08090d',
+              panel: '#0f1219',
+              card: '#151923',
+              border: '#232a3b',
+              accent: '#a855f7',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    input[type="text"], input[type="number"], select {
+      user-select: text;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #08090d;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #283044;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4764;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"].grade-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].grade-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      border-radius: 9999px;
+      background: #232a3b;
+    }
+    input[type="range"].grade-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #c084fc;
+      border: 2px solid #ffffff;
+      margin-top: -4.5px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].grade-slider.cyan-slider::-webkit-slider-thumb {
+      background: #22d3ee;
+    }
+    input[type="range"].grade-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Color Swatch Picker */
+    input[type="color"].swatch-picker {
+      -webkit-appearance: none;
+      border: none;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+    }
+    input[type="color"].swatch-picker::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"].swatch-picker::-webkit-color-swatch {
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 6px;
+    }
+
+    .studio-grid-bg {
+      background-color: #06070a;
+      background-image: radial-gradient(#1a2030 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    /* Timeline Scrubbing Track */
+    .timeline-track {
+      position: relative;
+      height: 28px;
+      background: #131823;
+      border: 1px solid #252e42;
+      border-radius: 8px;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .timeline-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      background: linear-gradient(90deg, rgba(168,85,247,0.28), rgba(6,182,212,0.32));
+      border-right: 2px solid #c084fc;
+      border-radius: 7px 0 0 7px;
+      pointer-events: none;
+    }
+
+    /* Interactive Split Before/After Line */
+    #splitHandle {
+      touch-action: none;
+      cursor: ew-resize;
+    }
+  </style>
+</head>
+<body class="bg-grade-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Toast Notification Stack -->
+  <div id="toastContainer" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="h-14 bg-grade-panel border-b border-grade-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 via-fuchsia-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-purple-500/25 shrink-0">
+        <svg class="w-4 h-4 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">StudioGrade</h1>
+          <span class="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">Alight Motion XML & Gradient Engine</span>
+          <span class="hidden xl:inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/25">Resolusi Asli Dipertahankan</span>
+        </div>
+        <p id="headerFileMeta" class="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-md">Upload video hasil StudioCut (720×1080) atau klip MP4 untuk grading warna</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Auto-Upload Preset (.xml / .json) -->
+      <label for="presetFileInput" class="cursor-pointer px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/35 transition flex items-center gap-1.5" title="Auto-upload & simpan preset dari file .xml Alight Motion atau .json">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+        <span>Upload Preset (.xml/.json)</span>
+      </label>
+      <input id="presetFileInput" type="file" accept=".xml,.json,text/xml,application/json" multiple class="hidden" />
+
+      <!-- Reset Bypass -->
+      <button id="btnResetBypass" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-grade-card hover:bg-slate-800 text-slate-300 border border-grade-border transition flex items-center gap-1.5" title="Kembalikan warna ke Original (0% efek)">
+        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden md:inline">Original</span>
+      </button>
+
+      <!-- Upload Video -->
+      <label for="videoInput" class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-purple-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-md shadow-purple-500/20 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span id="uploadBtnText">Upload Video</span>
+      </label>
+      <input id="videoInput" type="file" accept="video/*,.mkv" class="hidden" />
+    </div>
+  </header>
+
+  <!-- Dropzone State (Sebelum video dimuat) -->
+  <main id="dropzoneView" class="flex-1 flex items-center justify-center p-6">
+    <div id="dropzoneArea" class="w-full max-w-2xl rounded-2xl border-2 border-dashed border-grade-border hover:border-purple-500/60 bg-grade-panel/75 p-8 sm:p-12 text-center transition cursor-pointer group">
+      <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-grade-card border border-grade-border group-hover:border-purple-500/40 flex items-center justify-center shadow-xl transition">
+        <svg class="w-8 h-8 text-purple-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+        </svg>
+      </div>
+      <h2 class="text-lg sm:text-xl font-bold text-white mb-2">Drag & Drop Video atau Preset XML Alight Motion</h2>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto mb-6 leading-relaxed">
+        Terapkan grading <span class="text-purple-400 font-semibold">Tyson Quality (XML)</span>, drop file <span class="font-mono text-slate-200">.xml</span> Alight Motion untuk disimpan otomatis ke perpustakaan presetmu, bandingkan Before/After, lalu render <span class="font-mono text-cyan-300">MP4 H.264 60FPS</span> sesuai resolusi asli video.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <span class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-cyan-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-purple-500/25 group-hover:brightness-110 transition">
+          Pilih File Video MP4
+        </span>
+      </div>
+      <div id="codecNotice" class="mt-4 text-[11px] font-mono text-slate-400">
+        Mendukung Auto-Save Preset XML • WebCodecs Hardware H.264 + AAC FastStart
+      </div>
+    </div>
+  </main>
+
+  <!-- Main 3-Column Studio Workspace -->
+  <main id="workspaceView" class="hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT PANEL: Auto-Saved Preset Library & Layer/Gradient Stack -->
+    <aside class="w-full lg:w-[335px] xl:w-[360px] bg-grade-panel border-b lg:border-b-0 lg:border-r border-grade-border flex flex-col lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-3.5 space-y-3.5">
+
+        <!-- Auto-Upload & Persistent Preset Library -->
+        <div class="bg-grade-card rounded-xl border border-purple-500/35 p-3 space-y-2.5 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+              Perpustakaan Preset (Auto-Save)
+            </h3>
+            <span id="presetCountBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">5 Preset</span>
+          </div>
+
+          <!-- Compact XML Drop Zone inside Library -->
+          <div id="xmlLibraryDropzone" class="rounded-lg border border-dashed border-purple-500/40 hover:border-purple-400 bg-grade-bg/80 px-3 py-2 text-center cursor-pointer transition">
+            <p class="text-[11px] text-slate-300 font-medium">
+              + Drop file <span class="font-mono text-purple-300">.xml</span> Alight Motion / <span class="font-mono text-cyan-300">.json</span> di sini
+            </p>
+            <p class="text-[10px] text-slate-500">Otomatis dibaca & tersimpan permanen di browser</p>
+          </div>
+
+          <!-- Preset Items List -->
+          <div id="presetListContainer" class="space-y-1.5 max-h-[210px] overflow-y-auto pr-0.5">
+            <!-- Rendered by JS -->
+          </div>
+
+          <!-- Save Current State as New Preset -->
+          <div class="pt-2 border-t border-grade-border/80 flex items-center gap-1.5">
+            <input id="newPresetNameInput" type="text" placeholder="Simpan racikan saat ini..." class="flex-1 min-w-0 bg-grade-bg border border-grade-border rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-purple-500 outline-none" />
+            <button id="btnSaveNewPreset" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-purple-500 hover:bg-purple-400 text-slate-950 transition shrink-0">
+              Simpan
+            </button>
+          </div>
+        </div>
+
+        <!-- Layer & Gradient Blend Stack -->
+        <div class="bg-grade-card rounded-xl border border-grade-border p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              Layer Warna & Gradien
+            </h3>
+            <button id="btnAddLayer" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition">
+              + Tambah Layer
+            </button>
+          </div>
+
+          <div id="layerStackContainer" class="space-y-2">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- CENTER VIEWPORT: Live Split Before/After Canvas + Playback Timeline -->
+    <section class="flex-1 flex flex-col min-w-0 border-b lg:border-b-0 lg:border-r border-grade-border">
+
+      <!-- Canvas Header Toolbar -->
+      <div class="h-10 bg-grade-panel/70 border-b border-grade-border px-4 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold text-slate-200">Pratinjau Live</span>
+          <span id="videoResBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-grade-card text-cyan-300 border border-grade-border">720×1080</span>
+          <span id="activeLookBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 truncate max-w-[160px]">Tyson Quality (XML)</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnToggleSplit" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h2m6-16h2a2 2 0 012 2v12a2 2 0 01-2 2h-2M12 3v18" />
+            </svg>
+            <span id="splitBtnLabel">Split Before/After: ON</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div id="canvasStageWrapper" class="flex-1 studio-grid-bg flex items-center justify-center p-3 sm:p-5 overflow-hidden relative min-h-[340px]">
+        <div id="canvasContainer" class="relative inline-flex items-center justify-center max-w-full max-h-[calc(100vh-14.5rem)] rounded-xl overflow-hidden shadow-2xl border border-slate-700/80 bg-black">
+          <canvas id="previewCanvas" class="block max-w-full max-h-[calc(100vh-14.5rem)] w-auto h-auto"></canvas>
+
+          <!-- Interactive Split-Screen Wipe Line -->
+          <div id="splitHandle" class="absolute top-0 bottom-0 z-20" style="left: 50%; transform: translateX(-50%); width: 28px;">
+            <div class="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-white/90 shadow-[0_0_8px_rgba(0,0,0,0.9)]"></div>
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-950/90 border-2 border-white text-white flex items-center justify-center shadow-lg">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3" />
+              </svg>
+            </div>
+            <span class="absolute top-2.5 right-5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-mono font-bold text-slate-300 border border-white/15 pointer-events-none">ASLI</span>
+            <span class="absolute top-2.5 left-5 px-1.5 py-0.5 rounded bg-purple-600/85 text-[9px] font-mono font-bold text-white border border-purple-300/30 pointer-events-none">HASIL</span>
+          </div>
+        </div>
+        <video id="sourceVideo" playsinline loop muted crossorigin="anonymous" class="hidden"></video>
+      </div>
+
+      <!-- Bottom Playback Bar -->
+      <div class="bg-grade-panel border-t border-grade-border p-3 sm:px-5 space-y-2">
+        <div class="flex items-center gap-2.5">
+          <button id="btnPlayPause" class="w-9 h-9 rounded-lg bg-purple-500 hover:bg-purple-400 text-slate-950 flex items-center justify-center shadow transition shrink-0" title="Putar / Jeda (Spasi)">
+            <svg id="iconPlay" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+
+          <button id="btnMuteToggle" class="w-9 h-9 rounded-lg bg-grade-card hover:bg-slate-800 text-slate-200 border border-grade-border flex items-center justify-center transition shrink-0" title="Suara Pratinjau">
+            <svg id="iconMuted" class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+            <svg id="iconUnmuted" class="w-4 h-4 text-emerald-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+          </button>
+
+          <div id="timelineTrack" class="timeline-track flex-1">
+            <div id="timelineFill" class="timeline-fill" style="width: 0%;"></div>
+          </div>
+
+          <div class="font-mono text-xs bg-grade-card px-2.5 py-1.5 rounded-lg border border-grade-border shrink-0">
+            <span id="currentTimeText" class="text-white font-semibold">00:00.0</span>
+            <span class="text-slate-500 mx-1">/</span>
+            <span id="totalDurationText" class="text-slate-400">00:00.0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: Export MP4 + Master Mix + Tone & Sharpen Controls -->
+    <aside class="w-full lg:w-[345px] xl:w-[375px] bg-grade-panel flex flex-col lg:max-h-[calc(100vh-3.5rem)] overflow-y-auto">
+      <div class="p-3.5 space-y-3.5">
+
+        <!-- TOP EXPORT CARD -->
+        <div class="bg-gradient-to-b from-slate-900 to-grade-card rounded-xl border border-cyan-500/40 p-3.5 space-y-3 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+              </svg>
+              Export MP4 (<span id="exportDimLabel">720×1080</span>)
+            </h3>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">H.264 + AAC</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Frame Rate</label>
+              <select id="selectFps" class="w-full bg-grade-bg border border-grade-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-500 outline-none">
+                <option value="60" selected>60 FPS (Smooth)</option>
+                <option value="30">30 FPS (Standar)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Kualitas Bitrate</label>
+              <select id="selectBitrate" class="w-full bg-grade-bg border border-grade-border rounded-lg px-2.5 py-1.5 font-mono text-xs text-white focus:border-cyan-500 outline-none">
+                <option value="8000000">8 Mbps (Ringan)</option>
+                <option value="12000000" selected>12 Mbps (Tajam)</option>
+                <option value="18000000">18 Mbps (Ultra)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Progress Box -->
+          <div id="exportProgressBox" class="hidden space-y-1.5 bg-grade-bg p-2.5 rounded-lg border border-purple-500/35">
+            <div class="flex justify-between items-center text-[11px]">
+              <span id="exportStatusText" class="text-purple-300 font-medium">Merender frame...</span>
+              <span id="exportPercentText" class="font-mono text-white font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="exportProgressBar" class="h-full bg-gradient-to-r from-purple-500 to-cyan-400 transition-all duration-100" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between items-center pt-1">
+              <span id="exportFrameCountText" class="text-[10px] font-mono text-slate-400">Frame 0 / 0 • ETA --</span>
+              <button id="btnCancelExport" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 transition">
+                Batalkan
+              </button>
+            </div>
+          </div>
+
+          <button id="btnExport" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-500 via-fuchsia-500 to-cyan-500 hover:brightness-110 active:scale-[0.99] text-slate-950 font-extrabold text-sm tracking-wide shadow-lg shadow-purple-500/25 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span id="btnExportLabel">EXPORT HASIL GRADING (.MP4)</span>
+          </button>
+        </div>
+
+        <!-- Master Preset Intensity (Mix 0 - 100%) -->
+        <div class="bg-grade-card rounded-xl border border-purple-500/35 p-3 space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-bold text-purple-300">Intensitas Preset (Master Mix)</span>
+            <span id="mixValLabel" class="font-mono font-bold text-white bg-purple-500/20 px-2 py-0.5 rounded">100%</span>
+          </div>
+          <input id="sliderMasterMix" type="range" min="0" max="100" step="1" value="100" class="grade-slider w-full" />
+          <p class="text-[10px] text-slate-400">Atur seberapa kuat seluruh preset (warna, sharpen, glow) menyatu dengan video asli.</p>
+        </div>
+
+        <!-- Global Tone & Detail Controls -->
+        <div class="bg-grade-card rounded-xl border border-grade-border p-3 space-y-3">
+          <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-fuchsia-400"></span>
+            Tone Dasar & Detail (AM FX)
+          </h3>
+
+          <!-- Brightness -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Brightness (Kecerahan)</span>
+              <span id="valBrightness" class="font-mono text-purple-300">0</span>
+            </div>
+            <input id="sliderBrightness" type="range" min="-50" max="50" step="1" value="0" class="grade-slider w-full" />
+          </div>
+
+          <!-- Contrast -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Contrast (Kontras)</span>
+              <span id="valContrast" class="font-mono text-purple-300">+26%</span>
+            </div>
+            <input id="sliderContrast" type="range" min="-50" max="80" step="1" value="26" class="grade-slider w-full" />
+          </div>
+
+          <!-- Saturation -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Saturation (Saturasi)</span>
+              <span id="valSaturation" class="font-mono text-purple-300">+12%</span>
+            </div>
+            <input id="sliderSaturation" type="range" min="-60" max="80" step="1" value="12" class="grade-slider w-full" />
+          </div>
+
+          <!-- Temperature -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Temperature (Cool / Warm)</span>
+              <span id="valTemp" class="font-mono text-cyan-300">-4</span>
+            </div>
+            <input id="sliderTemp" type="range" min="-50" max="50" step="1" value="-4" class="grade-slider cyan-slider w-full" />
+          </div>
+
+          <!-- Sharpen (3x3 Unsharp Convolution Kernel) -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Sharpen / Clarity (AM Unsharp)</span>
+              <span id="valSharpen" class="font-mono text-cyan-300">25%</span>
+            </div>
+            <input id="sliderSharpen" type="range" min="0" max="100" step="1" value="25" class="grade-slider cyan-slider w-full" />
+          </div>
+
+          <!-- Soft Glow / Bloom -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Soft Glow / Bloom</span>
+              <span id="valGlow" class="font-mono text-purple-300">14%</span>
+            </div>
+            <input id="sliderGlow" type="range" min="0" max="80" step="1" value="14" class="grade-slider w-full" />
+          </div>
+
+          <!-- Vignette -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Vignette Tepi</span>
+              <span id="valVignette" class="font-mono text-purple-300">18%</span>
+            </div>
+            <input id="sliderVignette" type="range" min="0" max="85" step="1" value="18" class="grade-slider w-full" />
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import * as Mp4Muxer from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm';
+
+    /**
+     * StudioGrade — Standalone Alight Motion XML Look & Color Grading Engine
+     * Fitur:
+     * 1. Auto-Upload & Auto-Save Preset (.xml Alight Motion & .json) ke localStorage
+     * 2. Built-in Preset "Tyson Quality (XML)" yang menerjemahkan layer blend & sharpen dari Tyson quality settings.xml
+     * 3. Layer Warna / Gradien Linear & Radial + 3x3 Convolution Sharpen + Bloom + Vignette
+     * 4. Split-Screen Before/After interaktif & Export MP4 H.264 + AAC (WebCodecs + mp4-muxer) tanpa mengubah resolusi asli
+     */
+
+    const STORAGE_KEY = 'studiograde_saved_presets_v1';
+
+    // Built-in Presets
+    const BUILTIN_PRESETS = [
+      {
+        id: 'builtin_tyson_xml',
+        name: 'Tyson Quality (XML)',
+        badge: 'AM XML',
+        builtin: true,
+        tone: {
+          brightness: 2,
+          contrast: 26,
+          saturation: 14,
+          temperature: -4,
+          sharpen: 25,
+          glow: 14,
+          vignette: 16
+        },
+        layers: [
+          {
+            id: 'ly_tyson_1',
+            name: 'Deep Navy Screen (#031031)',
+            enabled: true,
+            type: 'solid',
+            color1: '#031031',
+            color2: '#091f5c',
+            angle: 180,
+            blend: 'screen',
+            opacity: 0.72
+          },
+          {
+            id: 'ly_tyson_2',
+            name: 'Cyan Highlight Lift (#62d3de)',
+            enabled: true,
+            type: 'linear',
+            color1: '#62d3de',
+            color2: '#6293e1',
+            angle: 135,
+            blend: 'soft-light',
+            opacity: 0.22
+          },
+          {
+            id: 'ly_tyson_3',
+            name: 'Magenta Shadow Darken (#ea3faf)',
+            enabled: true,
+            type: 'solid',
+            color1: '#ea3faf',
+            color2: '#9d174d',
+            angle: 180,
+            blend: 'darken',
+            opacity: 0.16
+          },
+          {
+            id: 'ly_tyson_4',
+            name: 'Soft Pink Bloom (#e98099)',
+            enabled: true,
+            type: 'radial',
+            color1: '#e98099',
+            color2: '#000000',
+            angle: 0,
+            blend: 'screen',
+            opacity: 0.08
+          },
+          {
+            id: 'ly_tyson_5',
+            name: 'Lime Punch Contrast (#d3f96f)',
+            enabled: true,
+            type: 'linear',
+            color1: '#d3f96f',
+            color2: '#de9e3e',
+            angle: 45,
+            blend: 'soft-light',
+            opacity: 0.26
+          }
+        ]
+      },
+      {
+        id: 'builtin_pitch_vibrant',
+        name: 'Cinematic Pitch (Vibrant Grass)',
+        badge: 'SPORT',
+        builtin: true,
+        tone: {
+          brightness: 4,
+          contrast: 22,
+          saturation: 24,
+          temperature: 6,
+          sharpen: 32,
+          glow: 10,
+          vignette: 22
+        },
+        layers: [
+          {
+            id: 'ly_pitch_1',
+            name: 'Emerald Stadium Boost',
+            enabled: true,
+            type: 'linear',
+            color1: '#10b981',
+            color2: '#065f46',
+            angle: 180,
+            blend: 'soft-light',
+            opacity: 0.28
+          },
+          {
+            id: 'ly_pitch_2',
+            name: 'Golden Floodlight Top',
+            enabled: true,
+            type: 'linear',
+            color1: '#fbbf24',
+            color2: '#0f172a',
+            angle: 165,
+            blend: 'overlay',
+            opacity: 0.16
+          }
+        ]
+      },
+      {
+        id: 'builtin_hdr_sharp',
+        name: 'Clean HDR Sharp',
+        badge: 'HD',
+        builtin: true,
+        tone: {
+          brightness: 3,
+          contrast: 30,
+          saturation: 10,
+          temperature: -2,
+          sharpen: 45,
+          glow: 8,
+          vignette: 12
+        },
+        layers: [
+          {
+            id: 'ly_hdr_1',
+            name: 'Cool Crisp Contrast',
+            enabled: true,
+            type: 'linear',
+            color1: '#38bdf8',
+            color2: '#1e293b',
+            angle: 180,
+            blend: 'soft-light',
+            opacity: 0.20
+          }
+        ]
+      },
+      {
+        id: 'builtin_warm_vlog',
+        name: 'Warm Moody Vlog',
+        badge: 'MOOD',
+        builtin: true,
+        tone: {
+          brightness: 1,
+          contrast: 18,
+          saturation: 8,
+          temperature: 18,
+          sharpen: 16,
+          glow: 18,
+          vignette: 28
+        },
+        layers: [
+          {
+            id: 'ly_vlog_1',
+            name: 'Amber Highlight & Teal Shadow',
+            enabled: true,
+            type: 'linear',
+            color1: '#f59e0b',
+            color2: '#0f766e',
+            angle: 145,
+            blend: 'overlay',
+            opacity: 0.24
+          }
+        ]
+      },
+      {
+        id: 'builtin_original',
+        name: 'Original (Bypass)',
+        badge: 'RAW',
+        builtin: true,
+        tone: {
+          brightness: 0,
+          contrast: 0,
+          saturation: 0,
+          temperature: 0,
+          sharpen: 0,
+          glow: 0,
+          vignette: 0
+        },
+        layers: []
+      }
+    ];
+
+    const state = {
+      videoLoaded: false,
+      fileName: 'graded_video',
+      videoUrl: null,
+      srcW: 720,
+      srcH: 1080,
+      duration: 0,
+      customPresets: [],
+      activePresetId: 'builtin_tyson_xml',
+      masterMix: 1.0, // 0..1
+      tone: {
+        brightness: 2,
+        contrast: 26,
+        saturation: 14,
+        temperature: -4,
+        sharpen: 25,
+        glow: 14,
+        vignette: 16
+      },
+      layers: [],
+      splitEnabled: true,
+      splitRatio: 0.5, // 0..1
+      isExporting: false,
+      cancelExport: false
+    };
+
+    const el = {
+      videoInput: document.getElementById('videoInput'),
+      presetFileInput: document.getElementById('presetFileInput'),
+      dropzoneView: document.getElementById('dropzoneView'),
+      dropzoneArea: document.getElementById('dropzoneArea'),
+      workspaceView: document.getElementById('workspaceView'),
+      headerFileMeta: document.getElementById('headerFileMeta'),
+      uploadBtnText: document.getElementById('uploadBtnText'),
+      btnResetBypass: document.getElementById('btnResetBypass'),
+      xmlLibraryDropzone: document.getElementById('xmlLibraryDropzone'),
+      presetListContainer: document.getElementById('presetListContainer'),
+      presetCountBadge: document.getElementById('presetCountBadge'),
+      newPresetNameInput: document.getElementById('newPresetNameInput'),
+      btnSaveNewPreset: document.getElementById('btnSaveNewPreset'),
+      layerStackContainer: document.getElementById('layerStackContainer'),
+      btnAddLayer: document.getElementById('btnAddLayer'),
+      videoResBadge: document.getElementById('videoResBadge'),
+      activeLookBadge: document.getElementById('activeLookBadge'),
+      btnToggleSplit: document.getElementById('btnToggleSplit'),
+      splitBtnLabel: document.getElementById('splitBtnLabel'),
+      canvasContainer: document.getElementById('canvasContainer'),
+      previewCanvas: document.getElementById('previewCanvas'),
+      splitHandle: document.getElementById('splitHandle'),
+      sourceVideo: document.getElementById('sourceVideo'),
+      btnPlayPause: document.getElementById('btnPlayPause'),
+      iconPlay: document.getElementById('iconPlay'),
+      iconPause: document.getElementById('iconPause'),
+      btnMuteToggle: document.getElementById('btnMuteToggle'),
+      iconMuted: document.getElementById('iconMuted'),
+      iconUnmuted: document.getElementById('iconUnmuted'),
+      timelineTrack: document.getElementById('timelineTrack'),
+      timelineFill: document.getElementById('timelineFill'),
+      currentTimeText: document.getElementById('currentTimeText'),
+      totalDurationText: document.getElementById('totalDurationText'),
+      exportDimLabel: document.getElementById('exportDimLabel'),
+      selectFps: document.getElementById('selectFps'),
+      selectBitrate: document.getElementById('selectBitrate'),
+      exportProgressBox: document.getElementById('exportProgressBox'),
+      exportStatusText: document.getElementById('exportStatusText'),
+      exportPercentText: document.getElementById('exportPercentText'),
+      exportProgressBar: document.getElementById('exportProgressBar'),
+      exportFrameCountText: document.getElementById('exportFrameCountText'),
+      btnCancelExport: document.getElementById('btnCancelExport'),
+      btnExport: document.getElementById('btnExport'),
+      btnExportLabel: document.getElementById('btnExportLabel'),
+      sliderMasterMix: document.getElementById('sliderMasterMix'),
+      mixValLabel: document.getElementById('mixValLabel'),
+      sliderBrightness: document.getElementById('sliderBrightness'),
+      valBrightness: document.getElementById('valBrightness'),
+      sliderContrast: document.getElementById('sliderContrast'),
+      valContrast: document.getElementById('valContrast'),
+      sliderSaturation: document.getElementById('sliderSaturation'),
+      valSaturation: document.getElementById('valSaturation'),
+      sliderTemp: document.getElementById('sliderTemp'),
+      valTemp: document.getElementById('valTemp'),
+      sliderSharpen: document.getElementById('sliderSharpen'),
+      valSharpen: document.getElementById('valSharpen'),
+      sliderGlow: document.getElementById('sliderGlow'),
+      valGlow: document.getElementById('valGlow'),
+      sliderVignette: document.getElementById('sliderVignette'),
+      valVignette: document.getElementById('valVignette'),
+      toastContainer: document.getElementById('toastContainer'),
+      codecNotice: document.getElementById('codecNotice')
+    };
+
+    const previewCtx = el.previewCanvas.getContext('2d', { alpha: false });
+
+    // Offscreen work canvases for graded pipeline & sharpen kernel
+    const gradedBufferCanvas = document.createElement('canvas');
+    const gradedBufferCtx = gradedBufferCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const glowBufferCanvas = document.createElement('canvas');
+    const glowBufferCtx = glowBufferCanvas.getContext('2d', { alpha: false });
+
+    function showToast(message, type = 'info') {
+      const styles = {
+        info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-200',
+        success: 'border-emerald-500/40 bg-slate-900/95 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900/95 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900/95 text-rose-200'
+      };
+      const div = document.createElement('div');
+      div.className = `px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur transition-all duration-300 ${styles[type] || styles.info}`;
+      div.textContent = message;
+      el.toastContainer.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transform = 'translateY(-6px)';
+        setTimeout(() => div.remove(), 300);
+      }, 3400);
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      const d = Math.floor((sec % 1) * 10);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${d}`;
+    }
+
+    function deepClone(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    // Persistent Preset Storage (localStorage)
+    function loadCustomPresetsFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.customPresets = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Gagal membaca custom presets:', e);
+      }
+    }
+
+    function saveCustomPresetsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.customPresets));
+      } catch (e) {
+        showToast('Penyimpanan browser penuh, preset tidak tersimpan.', 'warn');
+      }
+    }
+
+    function getAllPresets() {
+      return [...state.customPresets, ...BUILTIN_PRESETS];
+    }
+
+    /**
+     * Alight Motion .XML Parser
+     * Membaca <shape>, <embedScene>, <fillColor value="#AARRGGBB">, atribut blending,
+     * <opacity>, serta <effect id="...sharpen">, <effect id="...brightcont2">, <effect id="...gaussianblur">
+     */
+    function parseAlightMotionXml(xmlText, fileName) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'text/xml');
+      if (doc.querySelector('parsererror')) {
+        throw new Error('Format XML tidak valid atau rusak.');
+      }
+
+      const sceneEl = doc.querySelector('scene');
+      const rawTitle = (sceneEl && sceneEl.getAttribute('title')) || '';
+      const cleanFileName = fileName.replace(/\.[^/.]+$/, '');
+      const presetName = cleanFileName || rawTitle || 'AM XML Preset';
+
+      const extractedLayers = [];
+      let maxContrast = 0;
+      let maxBrightness = 0;
+      let sharpenAccum = 0;
+      let glowAccum = 0;
+
+      // Helper konversi warna Alight Motion #AARRGGBB -> { hex: '#RRGGBB', alpha: 0..1 }
+      function parseAmColor(val) {
+        if (!val) return { hex: '#ffffff', alpha: 1 };
+        const clean = val.trim().replace('#', '');
+        if (clean.length === 8) {
+          const a = parseInt(clean.slice(0, 2), 16) / 255;
+          const rgb = '#' + clean.slice(2, 8);
+          return { hex: rgb.toLowerCase(), alpha: isNaN(a) ? 1 : a };
+        }
+        if (clean.length === 6) {
+          return { hex: '#' + clean.toLowerCase(), alpha: 1 };
+        }
+        return { hex: '#ffffff', alpha: 1 };
+      }
+
+      // Pemetaan blend mode AM ke Canvas globalCompositeOperation
+      function mapAmBlendMode(amBlend) {
+        const b = (amBlend || 'normal').toLowerCase();
+        const map = {
+          normal: 'source-over',
+          screen: 'screen',
+          multiply: 'multiply',
+          overlay: 'overlay',
+          darken: 'darken',
+          lighten: 'lighten',
+          'soft-light': 'soft-light',
+          softlight: 'soft-light',
+          'hard-light': 'hard-light',
+          hardlight: 'hard-light',
+          'color-dodge': 'color-dodge',
+          dodge: 'color-dodge',
+          difference: 'difference',
+          exclusion: 'exclusion',
+          exclude: 'exclusion',
+          add: 'lighter',
+          linear_dodge: 'lighter'
+        };
+        return map[b] || 'soft-light';
+      }
+
+      // Telusuri semua <shape> yang menggunakan fillType="color" (overlay warna/gradien AM)
+      const shapes = Array.from(doc.querySelectorAll('shape'));
+      shapes.forEach((shape, idx) => {
+        const fillType = shape.getAttribute('fillType');
+        const label = shape.getAttribute('label') || `AM Layer ${idx + 1}`;
+        const blendingAttr = shape.getAttribute('blending') || 'normal';
+
+        // Kumpulkan efek pada shape ini
+        const effects = Array.from(shape.querySelectorAll(':scope > effect'));
+        effects.forEach((eff) => {
+          const effId = (eff.getAttribute('id') || '').toLowerCase();
+          if (effId.includes('sharpen') || effId.includes('unsharpmask')) {
+            const strProp = eff.querySelector('property[name="strength"], property[name="amount"]');
+            const v = strProp ? parseFloat(strProp.getAttribute('value')) : 0.15;
+            if (!isNaN(v)) sharpenAccum += v * 100;
+          } else if (effId.includes('brightcont')) {
+            const cProp = eff.querySelector('property[name="contrast"]');
+            const bProp = eff.querySelector('property[name="brightness"]');
+            if (cProp) {
+              const cv = parseFloat(cProp.getAttribute('value'));
+              if (!isNaN(cv)) maxContrast = Math.max(maxContrast, Math.round(cv * 100));
+            }
+            if (bProp) {
+              const bv = parseFloat(bProp.getAttribute('value'));
+              if (!isNaN(bv)) maxBrightness = Math.max(maxBrightness, Math.round(bv * 100));
+            }
+          } else if (effId.includes('gaussianblur') || effId.includes('dblur')) {
+            const gProp = eff.querySelector('property[name="strength"]');
+            const gv = gProp ? parseFloat(gProp.getAttribute('value')) : 0.3;
+            if (!isNaN(gv)) glowAccum += gv * 12;
+          }
+        });
+
+        // Abaikan layer mask hitam murni atau layer video/gambar non-warna
+        if (fillType !== 'color' || blendingAttr === 'mask') return;
+
+        const fillColorEl = shape.querySelector(':scope > fillColor');
+        const parsedColor = parseAmColor(fillColorEl ? fillColorEl.getAttribute('value') : '#ffffff');
+
+        // Cek opacity di transform
+        const opEl = shape.querySelector(':scope > transform > opacity');
+        let opacity = opEl ? parseFloat(opEl.getAttribute('value')) : 1.0;
+        if (isNaN(opacity)) opacity = 1.0;
+        opacity *= parsedColor.alpha;
+
+        // Jika layer penuh (blending normal & opacity 1.0) di AM biasanya hanya pembawa efek sharpen/contrast
+        // Ubah menjadi soft-light tipis agar tidak menutup video menjadi warna solid polos
+        let canvasBlend = mapAmBlendMode(blendingAttr);
+        if (canvasBlend === 'source-over' && opacity >= 0.9) {
+          canvasBlend = 'soft-light';
+          opacity = 0.18;
+        }
+
+        const shapeKind = (shape.getAttribute('s') || '').includes('circle') ? 'radial' : 'solid';
+
+        extractedLayers.push({
+          id: `am_ly_${Date.now()}_${idx}`,
+          name: `${label} (${parsedColor.hex})`,
+          enabled: true,
+          type: shapeKind,
+          color1: parsedColor.hex,
+          color2: '#000000',
+          angle: 180,
+          blend: canvasBlend,
+          opacity: clamp(Number(opacity.toFixed(2)), 0.03, 0.95)
+        });
+      });
+
+      // Deduplikasi layer yang identik persis (sering terjadi pada preset AM yang menggandakan shape)
+      const uniqueLayers = [];
+      const seenSignatures = new Set();
+      for (const ly of extractedLayers) {
+        const sig = `${ly.color1}|${ly.blend}|${ly.opacity}|${ly.type}`;
+        if (!seenSignatures.has(sig)) {
+          seenSignatures.add(sig);
+          uniqueLayers.push(ly);
+        }
+      }
+
+      return {
+        id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: presetName,
+        badge: 'XML',
+        builtin: false,
+        tone: {
+          brightness: clamp(maxBrightness || 2, -50, 50),
+          contrast: clamp(maxContrast || 22, -50, 80),
+          saturation: 12,
+          temperature: -2,
+          sharpen: clamp(Math.round(sharpenAccum) || 24, 0, 100),
+          glow: clamp(Math.round(glowAccum) || 12, 0, 80),
+          vignette: 16
+        },
+        layers: uniqueLayers.slice(0, 8)
+      };
+    }
+
+    async function handlePresetFilesUpload(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      let importedCount = 0;
+      let lastImported = null;
+
+      for (const file of Array.from(fileList)) {
+        try {
+          const text = await file.text();
+          if (file.name.toLowerCase().endsWith('.json')) {
+            const data = JSON.parse(text);
+            const imported = {
+              id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              name: data.name || file.name.replace(/\.[^/.]+$/, ''),
+              badge: 'JSON',
+              builtin: false,
+              tone: { ...state.tone, ...(data.tone || {}) },
+              layers: Array.isArray(data.layers) ? deepClone(data.layers) : []
+            };
+            state.customPresets.unshift(imported);
+            lastImported = imported;
+            importedCount++;
+          } else {
+            const parsedPreset = parseAlightMotionXml(text, file.name);
+            state.customPresets.unshift(parsedPreset);
+            lastImported = parsedPreset;
+            importedCount++;
+          }
+        } catch (err) {
+          showToast(`Gagal membaca ${file.name}: ${err.message}`, 'error');
+        }
+      }
+
+      if (importedCount > 0 && lastImported) {
+        saveCustomPresetsToStorage();
+        renderPresetList();
+        applyPresetById(lastImported.id, true);
+        showToast(`${importedCount} preset berhasil di-upload & otomatis tersimpan ke perpustakaan!`, 'success');
+      }
+    }
+
+    function applyPresetById(presetId, silent = false) {
+      const preset = getAllPresets().find(p => p.id === presetId);
+      if (!preset) return;
+
+      state.activePresetId = preset.id;
+      state.tone = deepClone(preset.tone);
+      state.layers = deepClone(preset.layers);
+
+      if (preset.id === 'builtin_original') {
+        state.masterMix = 0;
+        el.sliderMasterMix.value = 0;
+        el.mixValLabel.textContent = '0%';
+      } else if (state.masterMix === 0) {
+        state.masterMix = 1.0;
+        el.sliderMasterMix.value = 100;
+        el.mixValLabel.textContent = '100%';
+      }
+
+      el.activeLookBadge.textContent = preset.name;
+      syncToneSlidersFromState();
+      renderPresetList();
+      renderLayerStack();
+      renderFrame();
+
+      if (!silent) {
+        showToast(`Preset "${preset.name}" diterapkan.`, 'info');
+      }
+    }
+
+    function syncToneSlidersFromState() {
+      el.sliderBrightness.value = state.tone.brightness;
+      el.valBrightness.textContent = (state.tone.brightness > 0 ? '+' : '') + state.tone.brightness;
+
+      el.sliderContrast.value = state.tone.contrast;
+      el.valContrast.textContent = (state.tone.contrast > 0 ? '+' : '') + state.tone.contrast + '%';
+
+      el.sliderSaturation.value = state.tone.saturation;
+      el.valSaturation.textContent = (state.tone.saturation > 0 ? '+' : '') + state.tone.saturation + '%';
+
+      el.sliderTemp.value = state.tone.temperature;
+      el.valTemp.textContent = (state.tone.temperature > 0 ? '+' : '') + state.tone.temperature;
+
+      el.sliderSharpen.value = state.tone.sharpen;
+      el.valSharpen.textContent = state.tone.sharpen + '%';
+
+      el.sliderGlow.value = state.tone.glow;
+      el.valGlow.textContent = state.tone.glow + '%';
+
+      el.sliderVignette.value = state.tone.vignette;
+      el.valVignette.textContent = state.tone.vignette + '%';
+    }
+
+    function renderPresetList() {
+      const all = getAllPresets();
+      el.presetCountBadge.textContent = `${all.length} Preset`;
+      el.presetListContainer.innerHTML = '';
+
+      all.forEach((preset) => {
+        const isActive = preset.id === state.activePresetId;
+        const item = document.createElement('div');
+        item.className = `flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition ${
+          isActive
+            ? 'bg-purple-500/20 border-purple-400 text-white shadow-sm'
+            : 'bg-grade-bg/80 hover:bg-slate-800/80 border-grade-border text-slate-300'
+        }`;
+
+        const badgeColor =
+          preset.badge === 'XML' || preset.badge === 'AM XML'
+            ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+            : preset.badge === 'CUSTOM' || preset.badge === 'JSON'
+            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+            : 'bg-slate-800 text-slate-400 border-slate-700';
+
+        item.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${badgeColor}">${preset.badge}</span>
+            <span class="font-medium truncate">${preset.name}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-action="export-json" title="Unduh sebagai .JSON" class="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-cyan-300 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            </button>
+            ${
+              !preset.builtin
+                ? `<button data-action="delete" title="Hapus Preset" class="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>`
+                : ''
+            }
+          </div>
+        `;
+
+        item.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (btn) {
+            e.stopPropagation();
+            const action = btn.dataset.action;
+            if (action === 'delete') {
+              state.customPresets = state.customPresets.filter(p => p.id !== preset.id);
+              saveCustomPresetsToStorage();
+              if (state.activePresetId === preset.id) {
+                applyPresetById('builtin_tyson_xml', true);
+              } else {
+                renderPresetList();
+              }
+              showToast(`Preset "${preset.name}" dihapus.`, 'warn');
+            } else if (action === 'export-json') {
+              const blob = new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${preset.name.replace(/[^a-z0-9_-]/gi, '_')}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }
+            return;
+          }
+          applyPresetById(preset.id);
+        });
+
+        el.presetListContainer.appendChild(item);
+      });
+    }
+
+    function renderLayerStack() {
+      el.layerStackContainer.innerHTML = '';
+
+      if (state.layers.length === 0) {
+        el.layerStackContainer.innerHTML = `
+          <div class="text-center py-4 px-3 rounded-lg border border-dashed border-grade-border text-[11px] text-slate-500">
+            Belum ada layer warna/gradien aktif. Klik <strong class="text-cyan-400">+ Tambah Layer</strong> atau pilih preset.
+          </div>
+        `;
+        return;
+      }
+
+      const blendOptions = [
+        { val: 'screen', label: 'Screen (AM)' },
+        { val: 'soft-light', label: 'Soft Light' },
+        { val: 'overlay', label: 'Overlay' },
+        { val: 'darken', label: 'Darken (AM)' },
+        { val: 'lighten', label: 'Lighten (AM)' },
+        { val: 'multiply', label: 'Multiply' },
+        { val: 'hard-light', label: 'Hard Light' },
+        { val: 'color-dodge', label: 'Color Dodge' },
+        { val: 'exclusion', label: 'Exclusion (AM)' },
+        { val: 'difference', label: 'Difference' },
+        { val: 'source-over', label: 'Normal' }
+      ];
+
+      state.layers.forEach((layer, idx) => {
+        const card = document.createElement('div');
+        card.className = `rounded-lg border p-2.5 space-y-2 transition ${
+          layer.enabled ? 'bg-grade-bg border-grade-border' : 'bg-grade-bg/40 border-grade-border/50 opacity-60'
+        }`;
+
+        const optionsHtml = blendOptions
+          .map(o => `<option value="${o.val}" ${layer.blend === o.val ? 'selected' : ''}>${o.label}</option>`)
+          .join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+              <input type="checkbox" data-role="toggle" ${layer.enabled ? 'checked' : ''} class="accent-purple-500 w-3.5 h-3.5 rounded shrink-0" />
+              <span class="text-[11px] font-semibold text-slate-200 truncate">${layer.name}</span>
+            </label>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-role="up" ${idx === 0 ? 'disabled' : ''} class="p-1 rounded hover:bg-slate-800 text-slate-400 disabled:opacity-30" title="Naikkan layer">↑</button>
+              <button data-role="down" ${idx === state.layers.length - 1 ? 'disabled' : ''} class="p-1 rounded hover:bg-slate-800 text-slate-400 disabled:opacity-30" title="Turunkan layer">↓</button>
+              <button data-role="remove" class="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400" title="Hapus layer">✕</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-12 gap-1.5 items-center">
+            <!-- Type Selector -->
+            <select data-role="type" class="col-span-4 bg-grade-card border border-grade-border rounded px-1.5 py-1 text-[10px] font-mono text-slate-200 outline-none">
+              <option value="solid" ${layer.type === 'solid' ? 'selected' : ''}>Solid</option>
+              <option value="linear" ${layer.type === 'linear' ? 'selected' : ''}>Linear</option>
+              <option value="radial" ${layer.type === 'radial' ? 'selected' : ''}>Radial</option>
+            </select>
+
+            <!-- Blend Mode -->
+            <select data-role="blend" class="col-span-5 bg-grade-card border border-grade-border rounded px-1.5 py-1 text-[10px] font-mono text-purple-300 outline-none">
+              ${optionsHtml}
+            </select>
+
+            <!-- Color Pickers -->
+            <div class="col-span-3 flex items-center justify-end gap-1">
+              <input type="color" data-role="color1" value="${layer.color1}" class="swatch-picker w-6 h-6" title="Warna Utama" />
+              ${
+                layer.type !== 'solid'
+                  ? `<input type="color" data-role="color2" value="${layer.color2}" class="swatch-picker w-6 h-6" title="Warna Kedua (Gradien)" />`
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] text-slate-400 w-12 shrink-0">Opacity</span>
+            <input type="range" data-role="opacity" min="0" max="100" step="1" value="${Math.round(layer.opacity * 100)}" class="grade-slider flex-1" />
+            <span data-role="opacity-label" class="text-[10px] font-mono text-slate-300 w-8 text-right">${Math.round(layer.opacity * 100)}%</span>
+          </div>
+
+          ${
+            layer.type === 'linear'
+              ? `<div class="flex items-center gap-2">
+                  <span class="text-[10px] text-slate-400 w-12 shrink-0">Sudut</span>
+                  <input type="range" data-role="angle" min="0" max="360" step="5" value="${layer.angle}" class="grade-slider cyan-slider flex-1" />
+                  <span data-role="angle-label" class="text-[10px] font-mono text-cyan-300 w-8 text-right">${layer.angle}°</span>
+                </div>`
+              : ''
+          }
+        `;
+
+        // Bind events
+        card.querySelector('[data-role="toggle"]').addEventListener('change', (e) => {
+          layer.enabled = e.target.checked;
+          renderLayerStack();
+          renderFrame();
+        });
+
+        card.querySelector('[data-role="up"]').addEventListener('click', () => {
+          if (idx > 0) {
+            [state.layers[idx - 1], state.layers[idx]] = [state.layers[idx], state.layers[idx - 1]];
+            renderLayerStack();
+            renderFrame();
+          }
+        });
+
+        card.querySelector('[data-role="down"]').addEventListener('click', () => {
+          if (idx < state.layers.length - 1) {
+            [state.layers[idx + 1], state.layers[idx]] = [state.layers[idx], state.layers[idx + 1]];
+            renderLayerStack();
+            renderFrame();
+          }
+        });
+
+        card.querySelector('[data-role="remove"]').addEventListener('click', () => {
+          state.layers.splice(idx, 1);
+          renderLayerStack();
+          renderFrame();
+        });
+
+        card.querySelector('[data-role="type"]').addEventListener('change', (e) => {
+          layer.type = e.target.value;
+          renderLayerStack();
+          renderFrame();
+        });
+
+        card.querySelector('[data-role="blend"]').addEventListener('change', (e) => {
+          layer.blend = e.target.value;
+          renderFrame();
+        });
+
+        card.querySelector('[data-role="color1"]').addEventListener('input', (e) => {
+          layer.color1 = e.target.value;
+          renderFrame();
+        });
+
+        const c2El = card.querySelector('[data-role="color2"]');
+        if (c2El) {
+          c2El.addEventListener('input', (e) => {
+            layer.color2 = e.target.value;
+            renderFrame();
+          });
+        }
+
+        const opSlider = card.querySelector('[data-role="opacity"]');
+        const opLabel = card.querySelector('[data-role="opacity-label"]');
+        opSlider.addEventListener('input', (e) => {
+          const pct = Number(e.target.value);
+          layer.opacity = pct / 100;
+          opLabel.textContent = `${pct}%`;
+          renderFrame();
+        });
+
+        const angSlider = card.querySelector('[data-role="angle"]');
+        const angLabel = card.querySelector('[data-role="angle-label"]');
+        if (angSlider && angLabel) {
+          angSlider.addEventListener('input', (e) => {
+            layer.angle = Number(e.target.value);
+            angLabel.textContent = `${layer.angle}°`;
+            renderFrame();
+          });
+        }
+
+        el.layerStackContainer.appendChild(card);
+      });
+    }
+
+    /**
+     * 3x3 Unsharp Mask Convolution Kernel untuk ketajaman ala Alight Motion Sharpen
+     */
+    function applySharpenConvolution(ctx, w, h, amount) {
+      if (amount <= 0.01) return;
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const src = imgData.data;
+      const outData = ctx.createImageData(w, h);
+      const dst = outData.data;
+
+      const k = amount * 1.15;
+      const center = 1 + 4 * k;
+      const side = -k;
+
+      for (let y = 0; y < h; y++) {
+        const yUp = y > 0 ? y - 1 : y;
+        const yDn = y < h - 1 ? y + 1 : y;
+        for (let x = 0; x < w; x++) {
+          const xLt = x > 0 ? x - 1 : x;
+          const xRt = x < w - 1 ? x + 1 : x;
+
+          const idx = (y * w + x) * 4;
+          const idxUp = (yUp * w + x) * 4;
+          const idxDn = (yDn * w + x) * 4;
+          const idxLt = (y * w + xLt) * 4;
+          const idxRt = (y * w + xRt) * 4;
+
+          for (let c = 0; c < 3; c++) {
+            const val =
+              src[idx + c] * center +
+              (src[idxUp + c] + src[idxDn + c] + src[idxLt + c] + src[idxRt + c]) * side;
+            dst[idx + c] = val < 0 ? 0 : val > 255 ? 255 : val;
+          }
+          dst[idx + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(outData, 0, 0);
+    }
+
+    /**
+     * Render 1 Frame Hasil Grading ke targetCtx (ukuran w x h asli video)
+     */
+    function renderGradedFrameToContext(targetCtx, videoEl, w, h) {
+      const mix = state.masterMix;
+
+      // Jika bypass (mix = 0), gambar video asli secara langsung
+      if (mix <= 0.001) {
+        targetCtx.filter = 'none';
+        targetCtx.globalCompositeOperation = 'source-over';
+        targetCtx.globalAlpha = 1;
+        targetCtx.drawImage(videoEl, 0, 0, w, h);
+        return;
+      }
+
+      const b = 100 + state.tone.brightness * mix;
+      const c = 100 + state.tone.contrast * mix;
+      const s = 100 + state.tone.saturation * mix;
+
+      // 1. Base Video + Tone Filter (Brightness, Contrast, Saturation)
+      targetCtx.save();
+      targetCtx.globalCompositeOperation = 'source-over';
+      targetCtx.globalAlpha = 1;
+      targetCtx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+      targetCtx.drawImage(videoEl, 0, 0, w, h);
+      targetCtx.filter = 'none';
+
+      // 2. Temperature Tint (Warm Amber / Cool Cyan)
+      const tempVal = state.tone.temperature * mix;
+      if (Math.abs(tempVal) > 0.5) {
+        targetCtx.globalCompositeOperation = 'soft-light';
+        targetCtx.globalAlpha = Math.min(0.45, Math.abs(tempVal) / 100);
+        targetCtx.fillStyle = tempVal > 0 ? '#ff9d2e' : '#38bdf8';
+        targetCtx.fillRect(0, 0, w, h);
+      }
+
+      // 3. Stack Layer Warna & Gradien (Alight Motion Blend Layers)
+      for (const layer of state.layers) {
+        if (!layer.enabled || layer.opacity <= 0.001) continue;
+
+        targetCtx.globalCompositeOperation = layer.blend || 'soft-light';
+        targetCtx.globalAlpha = clamp(layer.opacity * mix, 0, 1);
+
+        if (layer.type === 'solid') {
+          targetCtx.fillStyle = layer.color1;
+          targetCtx.fillRect(0, 0, w, h);
+        } else if (layer.type === 'linear') {
+          const rad = ((layer.angle - 90) * Math.PI) / 180;
+          const cx = w / 2;
+          const cy = h / 2;
+          const len = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad));
+          const x0 = cx - (Math.cos(rad) * len) / 2;
+          const y0 = cy - (Math.sin(rad) * len) / 2;
+          const x1 = cx + (Math.cos(rad) * len) / 2;
+          const y1 = cy + (Math.sin(rad) * len) / 2;
+
+          const grad = targetCtx.createLinearGradient(x0, y0, x1, y1);
+          grad.addColorStop(0, layer.color1);
+          grad.addColorStop(1, layer.color2);
+          targetCtx.fillStyle = grad;
+          targetCtx.fillRect(0, 0, w, h);
+        } else if (layer.type === 'radial') {
+          const cx = w / 2;
+          const cy = h / 2;
+          const rOuter = Math.hypot(cx, cy);
+          const grad = targetCtx.createRadialGradient(cx, cy, rOuter * 0.08, cx, cy, rOuter);
+          grad.addColorStop(0, layer.color1);
+          grad.addColorStop(1, layer.color2);
+          targetCtx.fillStyle = grad;
+          targetCtx.fillRect(0, 0, w, h);
+        }
+      }
+
+      // 4. Soft Glow / Bloom
+      const glowAmt = (state.tone.glow / 100) * mix;
+      if (glowAmt > 0.01) {
+        glowBufferCanvas.width = Math.max(64, Math.round(w / 4));
+        glowBufferCanvas.height = Math.max(64, Math.round(h / 4));
+        glowBufferCtx.filter = 'blur(8px) brightness(115%)';
+        glowBufferCtx.drawImage(targetCtx.canvas, 0, 0, glowBufferCanvas.width, glowBufferCanvas.height);
+        glowBufferCtx.filter = 'none';
+
+        targetCtx.globalCompositeOperation = 'screen';
+        targetCtx.globalAlpha = clamp(glowAmt * 0.65, 0, 0.6);
+        targetCtx.drawImage(glowBufferCanvas, 0, 0, w, h);
+      }
+
+      // 5. Vignette Tepi
+      const vigAmt = (state.tone.vignette / 100) * mix;
+      if (vigAmt > 0.01) {
+        const cx = w / 2;
+        const cy = h / 2;
+        const rInner = Math.min(w, h) * 0.34;
+        const rOuter = Math.hypot(cx, cy);
+        const vigGrad = targetCtx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+        vigGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        vigGrad.addColorStop(1, `rgba(0,0,0,${clamp(vigAmt * 0.9, 0, 0.92)})`);
+
+        targetCtx.globalCompositeOperation = 'multiply';
+        targetCtx.globalAlpha = 1;
+        targetCtx.fillStyle = vigGrad;
+        targetCtx.fillRect(0, 0, w, h);
+      }
+
+      targetCtx.restore();
+
+      // 6. Sharpen Convolution (AM Unsharp Mask)
+      const sharpAmt = (state.tone.sharpen / 100) * mix;
+      if (sharpAmt > 0.01) {
+        applySharpenConvolution(targetCtx, w, h, sharpAmt);
+      }
+    }
+
+    /**
+     * Render Live Preview (Mendukung Split-Screen Before / After)
+     */
+    function renderFrame() {
+      if (!state.videoLoaded) return;
+      const w = state.srcW;
+      const h = state.srcH;
+
+      if (gradedBufferCanvas.width !== w || gradedBufferCanvas.height !== h) {
+        gradedBufferCanvas.width = w;
+        gradedBufferCanvas.height = h;
+      }
+
+      // Render hasil grading ke buffer
+      renderGradedFrameToContext(gradedBufferCtx, el.sourceVideo, w, h);
+
+      if (!state.splitEnabled) {
+        previewCtx.drawImage(gradedBufferCanvas, 0, 0, w, h);
+        return;
+      }
+
+      // Split Mode: Kiri = Original Video, Kanan = Graded Result
+      const splitX = Math.round(w * state.splitRatio);
+
+      // Kiri (Original)
+      if (splitX > 0) {
+        previewCtx.drawImage(el.sourceVideo, 0, 0, splitX, h, 0, 0, splitX, h);
+      }
+
+      // Kanan (Graded)
+      if (splitX < w) {
+        previewCtx.drawImage(gradedBufferCanvas, splitX, 0, w - splitX, h, splitX, 0, w - splitX, h);
+      }
+    }
+
+    function updateTimelineUI() {
+      if (!state.duration || state.duration <= 0) return;
+      const cur = el.sourceVideo.currentTime || 0;
+      const pct = clamp((cur / state.duration) * 100, 0, 100);
+      el.timelineFill.style.width = `${pct}%`;
+      el.currentTimeText.textContent = formatTime(cur);
+    }
+
+    function animationLoop() {
+      if (state.videoLoaded && !el.sourceVideo.paused && !el.sourceVideo.ended && !state.isExporting) {
+        updateTimelineUI();
+        renderFrame();
+      }
+      requestAnimationFrame(animationLoop);
+    }
+
+    // Split Handle Dragging
+    function setupSplitHandleDrag() {
+      let dragging = false;
+
+      el.splitHandle.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging || !state.splitEnabled) return;
+        const rect = el.canvasContainer.getBoundingClientRect();
+        if (!rect.width) return;
+        state.splitRatio = clamp((e.clientX - rect.left) / rect.width, 0.02, 0.98);
+        el.splitHandle.style.left = `${state.splitRatio * 100}%`;
+        renderFrame();
+      });
+
+      window.addEventListener('pointerup', () => {
+        dragging = false;
+      });
+    }
+
+    // Timeline Scrubbing
+    function setupTimelineScrubbing() {
+      let scrubbing = false;
+
+      const seekFromEvent = (clientX) => {
+        const rect = el.timelineTrack.getBoundingClientRect();
+        const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        el.sourceVideo.currentTime = ratio * state.duration;
+        updateTimelineUI();
+        renderFrame();
+      };
+
+      el.timelineTrack.addEventListener('pointerdown', (e) => {
+        if (!state.videoLoaded || state.isExporting) return;
+        scrubbing = true;
+        seekFromEvent(e.clientX);
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!scrubbing) return;
+        seekFromEvent(e.clientX);
+      });
+
+      window.addEventListener('pointerup', () => {
+        scrubbing = false;
+      });
+    }
+
+    /**
+     * Audio Encoder (WebCodecs AAC) untuk sinkronisasi audio saat export MP4
+     */
+    async function encodeAudioTrackToMuxer(file, muxer) {
+      if (typeof AudioEncoder === 'undefined') return false;
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+
+        const sampleRate = audioBuffer.sampleRate;
+        const numberOfChannels = Math.min(2, audioBuffer.numberOfChannels);
+        const totalSamples = audioBuffer.length;
+
+        if (totalSamples <= 0) {
+          await audioCtx.close();
+          return false;
+        }
+
+        const audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (e) => console.error('AudioEncoder error:', e)
+        });
+
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate,
+          numberOfChannels,
+          bitrate: 128_000
+        });
+
+        const chunkSize = 1024;
+        for (let offset = 0; offset < totalSamples; offset += chunkSize) {
+          if (state.cancelExport) break;
+          const framesInChunk = Math.min(chunkSize, totalSamples - offset);
+          const planarData = new Float32Array(framesInChunk * numberOfChannels);
+
+          for (let ch = 0; ch < numberOfChannels; ch++) {
+            const channelData = audioBuffer.getChannelData(ch);
+            const slice = channelData.subarray(offset, offset + framesInChunk);
+            planarData.set(slice, ch * framesInChunk);
+          }
+
+          const timestampUs = Math.round((offset / sampleRate) * 1_000_000);
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate,
+            numberOfFrames: framesInChunk,
+            numberOfChannels,
+            timestamp: timestampUs,
+            data: planarData
+          });
+
+          audioEncoder.encode(audioData);
+          audioData.close();
+        }
+
+        await audioEncoder.flush();
+        audioEncoder.close();
+        await audioCtx.close();
+        return true;
+      } catch (err) {
+        console.warn('Audio tidak tersedia atau gagal di-decode:', err);
+        return false;
+      }
+    }
+
+    /**
+     * Offline Frame-by-Frame Hardware MP4 Export (WebCodecs + mp4-muxer)
+     * Mempertahankan resolusi asli video (misal 720x1080) dengan 0% FPS drop
+     */
+    async function exportGradedVideoMp4() {
+      if (!state.videoLoaded || state.isExporting) return;
+
+      const w = state.srcW;
+      const h = state.srcH;
+      const fps = Number(el.selectFps.value) || 60;
+      const bitrate = Number(el.selectBitrate.value) || 12_000_000;
+
+      if (typeof VideoEncoder === 'undefined') {
+        showToast('Browser tidak mendukung WebCodecs VideoEncoder. Gunakan Chrome / Edge terbaru.', 'error');
+        return;
+      }
+
+      state.isExporting = true;
+      state.cancelExport = false;
+
+      el.sourceVideo.pause();
+      el.iconPlay.classList.remove('hidden');
+      el.iconPause.classList.add('hidden');
+
+      el.btnExport.disabled = true;
+      el.btnExportLabel.textContent = 'MERENDER MP4...';
+      el.exportProgressBox.classList.remove('hidden');
+      el.exportProgressBar.style.width = '0%';
+      el.exportPercentText.textContent = '0%';
+
+      const totalFrames = Math.max(1, Math.ceil(state.duration * fps));
+      const frameDurationUs = Math.round(1_000_000 / fps);
+
+      const renderVideo = document.createElement('video');
+      renderVideo.src = state.videoUrl;
+      renderVideo.muted = true;
+      renderVideo.playsInline = true;
+      renderVideo.preload = 'auto';
+
+      await new Promise((resolve, reject) => {
+        renderVideo.onloadeddata = resolve;
+        renderVideo.onerror = reject;
+      });
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = w;
+      exportCanvas.height = h;
+      const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+
+      const sourceFile = el.videoInput.files && el.videoInput.files[0];
+      let hasAudio = false;
+      let sampleRate = 48000;
+      let numberOfChannels = 2;
+
+      if (sourceFile && typeof AudioEncoder !== 'undefined') {
+        try {
+          el.exportStatusText.textContent = 'Memeriksa trek audio...';
+          const probeBuf = await sourceFile.slice(0, Math.min(sourceFile.size, 8 * 1024 * 1024)).arrayBuffer();
+          const probeCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const decodedProbe = await probeCtx.decodeAudioData(probeBuf);
+          sampleRate = decodedProbe.sampleRate;
+          numberOfChannels = Math.min(2, decodedProbe.numberOfChannels);
+          hasAudio = true;
+          await probeCtx.close();
+        } catch (e) {
+          try {
+            const fullBuf = await sourceFile.arrayBuffer();
+            const probeCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const decodedFull = await probeCtx.decodeAudioData(fullBuf);
+            sampleRate = decodedFull.sampleRate;
+            numberOfChannels = Math.min(2, decodedFull.numberOfChannels);
+            hasAudio = true;
+            await probeCtx.close();
+          } catch (err2) {
+            hasAudio = false;
+          }
+        }
+      }
+
+      const muxerOptions = {
+        target: new Mp4Muxer.ArrayBufferTarget(),
+        video: {
+          codec: 'avc',
+          width: w,
+          height: h
+        },
+        fastStart: 'in-memory'
+      };
+
+      if (hasAudio) {
+        muxerOptions.audio = {
+          codec: 'aac',
+          sampleRate,
+          numberOfChannels
+        };
+      }
+
+      const muxer = new Mp4Muxer.Muxer(muxerOptions);
+
+      let encoderError = null;
+      const videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (e) => {
+          console.error('VideoEncoder error:', e);
+          encoderError = e;
+        }
+      });
+
+      const codecsToTry = ['avc1.4d002a', 'avc1.640028', 'avc1.64002a', 'avc1.42002a'];
+      let chosenCodec = codecsToTry[0];
+      for (const c of codecsToTry) {
+        const sup = await VideoEncoder.isConfigSupported({
+          codec: c,
+          width: w,
+          height: h,
+          bitrate,
+          framerate: fps
+        });
+        if (sup.supported) {
+          chosenCodec = c;
+          break;
+        }
+      }
+
+      videoEncoder.configure({
+        codec: chosenCodec,
+        width: w,
+        height: h,
+        bitrate,
+        framerate: fps
+      });
+
+      const seekRenderVideo = (t) =>
+        new Promise((resolve) => {
+          const clampedT = clamp(t, 0, Math.max(0, state.duration - 0.005));
+          if (Math.abs(renderVideo.currentTime - clampedT) < 0.001) {
+            resolve();
+            return;
+          }
+          const onSeeked = () => {
+            renderVideo.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          renderVideo.addEventListener('seeked', onSeeked);
+          renderVideo.currentTime = clampedT;
+        });
+
+      const startTimeMs = performance.now();
+      el.exportStatusText.textContent = `Merender ${w}×${h} @ ${fps} FPS...`;
+
+      for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+        if (state.cancelExport || encoderError) break;
+
+        if (videoEncoder.encodeQueueSize > 8) {
+          await new Promise(r => setTimeout(r, 15));
+        }
+
+        const t = frameIdx / fps;
+        await seekRenderVideo(t);
+
+        renderGradedFrameToContext(exportCtx, renderVideo, w, h);
+
+        const timestampUs = frameIdx * frameDurationUs;
+        const videoFrame = new VideoFrame(exportCanvas, {
+          timestamp: timestampUs,
+          duration: frameDurationUs
+        });
+
+        videoEncoder.encode(videoFrame, { keyFrame: frameIdx % fps === 0 });
+        videoFrame.close();
+
+        if (frameIdx % 2 === 0 || frameIdx === totalFrames - 1) {
+          const pct = Math.min(95, Math.round(((frameIdx + 1) / totalFrames) * 95));
+          const elapsedSec = (performance.now() - startTimeMs) / 1000;
+          const fpsSpeed = (frameIdx + 1) / Math.max(0.1, elapsedSec);
+          const remainingSec = Math.max(0, Math.round((totalFrames - frameIdx - 1) / Math.max(0.1, fpsSpeed)));
+
+          el.exportProgressBar.style.width = `${pct}%`;
+          el.exportPercentText.textContent = `${pct}%`;
+          el.exportFrameCountText.textContent = `Frame ${frameIdx + 1} / ${totalFrames} • ETA ${remainingSec}d`;
+        }
+      }
+
+      if (state.cancelExport || encoderError) {
+        try { videoEncoder.close(); } catch (e) {}
+        renderVideo.src = '';
+        state.isExporting = false;
+        el.btnExport.disabled = false;
+        el.btnExportLabel.textContent = 'EXPORT HASIL GRADING (.MP4)';
+        el.exportProgressBox.classList.add('hidden');
+        showToast(encoderError ? 'Terjadi kesalahan saat encode video.' : 'Render dibatalkan.', 'warn');
+        return;
+      }
+
+      el.exportStatusText.textContent = 'Menyelesaikan frame video...';
+      await videoEncoder.flush();
+      videoEncoder.close();
+
+      if (hasAudio && sourceFile) {
+        el.exportStatusText.textContent = 'Menyinkronkan audio AAC...';
+        el.exportProgressBar.style.width = '98%';
+        el.exportPercentText.textContent = '98%';
+        await encodeAudioTrackToMuxer(sourceFile, muxer);
+      }
+
+      el.exportStatusText.textContent = 'Membungkus MP4 FastStart...';
+      muxer.finalize();
+      const { buffer } = muxer.target;
+
+      const blob = new Blob([buffer], { type: 'video/mp4' });
+      const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+      const url = URL.createObjectURL(blob);
+
+      const activePreset = getAllPresets().find(p => p.id === state.activePresetId);
+      const presetSlug = (activePreset ? activePreset.name : 'graded').replace(/[^a-z0-9_-]/gi, '_');
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.fileName}_${presetSlug}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      renderVideo.src = '';
+      state.isExporting = false;
+      el.btnExport.disabled = false;
+      el.btnExportLabel.textContent = 'EXPORT HASIL GRADING (.MP4)';
+      el.exportProgressBar.style.width = '100%';
+      el.exportPercentText.textContent = '100%';
+      el.exportStatusText.textContent = `Selesai! (${sizeMb} MB • ${w}×${h})`;
+
+      showToast(`Export MP4 selesai (${sizeMb} MB, ${w}×${h} ${fps}FPS)!`, 'success');
+    }
+
+    function handleVideoFile(file) {
+      if (!file) return;
+
+      // Jika user drop file preset (.xml / .json) ke dropzone utama, arahkan otomatis ke preset uploader!
+      if (file.name.toLowerCase().endsWith('.xml') || file.name.toLowerCase().endsWith('.json')) {
+        handlePresetFilesUpload([file]);
+        return;
+      }
+
+      if (state.videoUrl) {
+        URL.revokeObjectURL(state.videoUrl);
+      }
+
+      state.videoUrl = URL.createObjectURL(file);
+      state.fileName = file.name.replace(/\.[^/.]+$/, '');
+      el.sourceVideo.src = state.videoUrl;
+      el.sourceVideo.load();
+
+      el.sourceVideo.onloadedmetadata = () => {
+        state.videoLoaded = true;
+        state.srcW = el.sourceVideo.videoWidth || 720;
+        state.srcH = el.sourceVideo.videoHeight || 1080;
+        state.duration = el.sourceVideo.duration || 10;
+
+        el.previewCanvas.width = state.srcW;
+        el.previewCanvas.height = state.srcH;
+
+        el.dropzoneView.classList.add('hidden');
+        el.workspaceView.classList.remove('hidden');
+        el.uploadBtnText.textContent = 'Ganti Video';
+
+        const dimText = `${state.srcW}×${state.srcH}`;
+        el.headerFileMeta.textContent = `${file.name} (${dimText} • ${formatTime(state.duration)})`;
+        el.videoResBadge.textContent = dimText;
+        el.exportDimLabel.textContent = dimText;
+        el.totalDurationText.textContent = formatTime(state.duration);
+
+        el.sourceVideo.currentTime = 0.05;
+        showToast(`Video ${dimText} siap! Pilih preset atau upload .xml Alight Motion.`, 'success');
+      };
+
+      el.sourceVideo.onseeked = () => {
+        updateTimelineUI();
+        renderFrame();
+      };
+    }
+
+    function initEvents() {
+      // Video Input & Dropzone
+      el.videoInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) handleVideoFile(e.target.files[0]);
+      });
+
+      el.dropzoneArea.addEventListener('click', () => el.videoInput.click());
+      el.dropzoneArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.add('border-purple-400', 'bg-grade-card');
+      });
+      el.dropzoneArea.addEventListener('dragleave', () => {
+        el.dropzoneArea.classList.remove('border-purple-400', 'bg-grade-card');
+      });
+      el.dropzoneArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropzoneArea.classList.remove('border-purple-400', 'bg-grade-card');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          const first = e.dataTransfer.files[0];
+          if (first.name.toLowerCase().endsWith('.xml') || first.name.toLowerCase().endsWith('.json')) {
+            handlePresetFilesUpload(e.dataTransfer.files);
+          } else {
+            handleVideoFile(first);
+          }
+        }
+      });
+
+      // Preset Upload (.xml / .json) via Header Button & Library Dropzone
+      el.presetFileInput.addEventListener('change', (e) => {
+        handlePresetFilesUpload(e.target.files);
+        e.target.value = '';
+      });
+
+      el.xmlLibraryDropzone.addEventListener('click', () => el.presetFileInput.click());
+      el.xmlLibraryDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        el.xmlLibraryDropzone.classList.add('border-purple-400', 'bg-purple-500/10');
+      });
+      el.xmlLibraryDropzone.addEventListener('dragleave', () => {
+        el.xmlLibraryDropzone.classList.remove('border-purple-400', 'bg-purple-500/10');
+      });
+      el.xmlLibraryDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.xmlLibraryDropzone.classList.remove('border-purple-400', 'bg-purple-500/10');
+        handlePresetFilesUpload(e.dataTransfer.files);
+      });
+
+      // Save Current State as Custom Preset
+      el.btnSaveNewPreset.addEventListener('click', () => {
+        const rawName = el.newPresetNameInput.value.trim();
+        const name = rawName || `Custom Look #${state.customPresets.length + 1}`;
+        const created = {
+          id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          badge: 'CUSTOM',
+          builtin: false,
+          tone: deepClone(state.tone),
+          layers: deepClone(state.layers)
+        };
+        state.customPresets.unshift(created);
+        state.activePresetId = created.id;
+        saveCustomPresetsToStorage();
+        el.newPresetNameInput.value = '';
+        el.activeLookBadge.textContent = created.name;
+        renderPresetList();
+        showToast(`Preset "${name}" tersimpan permanen di perpustakaan!`, 'success');
+      });
+
+      // Reset to Original Bypass
+      el.btnResetBypass.addEventListener('click', () => {
+        applyPresetById('builtin_original');
+      });
+
+      // Add New Color / Gradient Layer
+      el.btnAddLayer.addEventListener('click', () => {
+        state.layers.push({
+          id: `ly_${Date.now()}`,
+          name: `Gradient Layer ${state.layers.length + 1}`,
+          enabled: true,
+          type: 'linear',
+          color1: '#62d3de',
+          color2: '#a855f7',
+          angle: 135,
+          blend: 'soft-light',
+          opacity: 0.25
+        });
+        renderLayerStack();
+        renderFrame();
+      });
+
+      // Toggle Split Before/After
+      el.btnToggleSplit.addEventListener('click', () => {
+        state.splitEnabled = !state.splitEnabled;
+        el.splitBtnLabel.textContent = `Split Before/After: ${state.splitEnabled ? 'ON' : 'OFF'}`;
+        el.splitHandle.classList.toggle('hidden', !state.splitEnabled);
+        renderFrame();
+      });
+
+      // Playback Controls
+      el.btnPlayPause.addEventListener('click', () => {
+        if (!state.videoLoaded || state.isExporting) return;
+        if (el.sourceVideo.paused) {
+          el.sourceVideo.play();
+          el.iconPlay.classList.add('hidden');
+          el.iconPause.classList.remove('hidden');
+        } else {
+          el.sourceVideo.pause();
+          el.iconPlay.classList.remove('hidden');
+          el.iconPause.classList.add('hidden');
+        }
+      });
+
+      el.btnMuteToggle.addEventListener('click', () => {
+        el.sourceVideo.muted = !el.sourceVideo.muted;
+        el.iconMuted.classList.toggle('hidden', !el.sourceVideo.muted);
+        el.iconUnmuted.classList.toggle('hidden', el.sourceVideo.muted);
+      });
+
+      // Master Mix Slider
+      el.sliderMasterMix.addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        state.masterMix = pct / 100;
+        el.mixValLabel.textContent = `${pct}%`;
+        renderFrame();
+      });
+
+      // Tone & Detail Sliders
+      el.sliderBrightness.addEventListener('input', (e) => {
+        state.tone.brightness = Number(e.target.value);
+        el.valBrightness.textContent = (state.tone.brightness > 0 ? '+' : '') + state.tone.brightness;
+        renderFrame();
+      });
+
+      el.sliderContrast.addEventListener('input', (e) => {
+        state.tone.contrast = Number(e.target.value);
+        el.valContrast.textContent = (state.tone.contrast > 0 ? '+' : '') + state.tone.contrast + '%';
+        renderFrame();
+      });
+
+      el.sliderSaturation.addEventListener('input', (e) => {
+        state.tone.saturation = Number(e.target.value);
+        el.valSaturation.textContent = (state.tone.saturation > 0 ? '+' : '') + state.tone.saturation + '%';
+        renderFrame();
+      });
+
+      el.sliderTemp.addEventListener('input', (e) => {
+        state.tone.temperature = Number(e.target.value);
+        el.valTemp.textContent = (state.tone.temperature > 0 ? '+' : '') + state.tone.temperature;
+        renderFrame();
+      });
+
+      el.sliderSharpen.addEventListener('input', (e) => {
+        state.tone.sharpen = Number(e.target.value);
+        el.valSharpen.textContent = state.tone.sharpen + '%';
+        renderFrame();
+      });
+
+      el.sliderGlow.addEventListener('input', (e) => {
+        state.tone.glow = Number(e.target.value);
+        el.valGlow.textContent = state.tone.glow + '%';
+        renderFrame();
+      });
+
+      el.sliderVignette.addEventListener('input', (e) => {
+        state.tone.vignette = Number(e.target.value);
+        el.valVignette.textContent = state.tone.vignette + '%';
+        renderFrame();
+      });
+
+      // Export Buttons
+      el.btnExport.addEventListener('click', exportGradedVideoMp4);
+      el.btnCancelExport.addEventListener('click', () => {
+        state.cancelExport = true;
+      });
+
+      // Spacebar Shortcut
+      window.addEventListener('keydown', (e) => {
+        if (!state.videoLoaded || state.isExporting) return;
+        if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          el.btnPlayPause.click();
+        }
+      });
+    }
+
+    // Boot Application
+    window.onload = function () {
+      if (typeof VideoEncoder === 'undefined') {
+        el.codecNotice.textContent = 'Peringatan: Gunakan Google Chrome / Microsoft Edge terbaru untuk export MP4 WebCodecs.';
+        el.codecNotice.classList.replace('text-slate-400', 'text-amber-400');
+      }
+      loadCustomPresetsFromStorage();
+      initEvents();
+      setupSplitHandleDrag();
+      setupTimelineScrubbing();
+      applyPresetById('builtin_tyson_xml', true);
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
