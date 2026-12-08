@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADB Wi-Fi & Scrcpy Setup Wizard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px 16px 60px;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.4rem;
+      color: var(--accent);
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .config-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+    .config-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin: 0 0 14px;
+      color: #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .mode-switch {
+      display: flex;
+      gap: 8px;
+    }
+    .mode-btn {
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      transition: 0.15s;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+    .grid-inputs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input, .field select {
+      width: 100%;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: Consolas, monospace;
+    }
+    .field input:focus, .field select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .hp2-box {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      position: relative;
+    }
+    .step-card.done {
+      border-color: var(--success);
+      opacity: 0.88;
+    }
+    .step-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .step-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 2px 9px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+    .step-header h2 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+    .check-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .check-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--success);
+      cursor: pointer;
+    }
+    .step-desc {
+      margin: 0 0 12px;
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .cmd-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .cmd-box pre {
+      margin: 0;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 0.88rem;
+      color: #7dd3fc;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .copy-btn {
+      background: #334155;
+      color: #f8fafc;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .copy-btn:hover { background: var(--accent-hover); }
+    .copy-btn.copied { background: var(--success); color: #052e16; }
+    .verify-box {
+      background: rgba(34, 197, 94, 0.08);
+      border-left: 3px solid var(--success);
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      color: #bbf7d0;
+      border-radius: 0 6px 6px 0;
+    }
+    .warn-note {
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 3px solid var(--warn);
+      padding: 8px 12px;
+      font-size: 0.84rem;
+      color: #fde68a;
+      border-radius: 0 6px 6px 0;
+      margin-top: 8px;
+    }
+    .faq-section {
+      margin-top: 28px;
+    }
+    .faq-section h2 {
+      font-size: 1.15rem;
+      color: var(--warn);
+      margin-bottom: 12px;
+    }
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+    }
+    summary {
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.92rem;
+      color: #f8fafc;
+    }
+    details p, details ul {
+      margin: 10px 0 0;
+      font-size: 0.87rem;
+      color: #cbd5e1;
+    }
+    code {
+      background: var(--surface-alt);
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      color: #38bdf8;
+      font-size: 0.85rem;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ADB Wi-Fi & Scrcpy Setup Wizard (1 atau 2 HP)</h1>
+      <p>Panduan interaktif menghubungkan HP Android (pertama kali dari nol) ke Windows PowerShell tanpa kabel, lengkap dengan generator perintah otomatis dan antisipasi error.</p>
+    </header>
+
+    <div class="config-bar">
+      <div class="config-title">
+        <span>Konfigurasi Perangkat & Path ADB</span>
+        <div class="mode-switch">
+          <button type="button" class="mode-btn active" id="btnMode1" onclick="setMode(1)">Mode 1 HP</button>
+          <button type="button" class="mode-btn" id="btnMode2" onclick="setMode(2)">Mode 2 HP Sekaligus</button>
+        </div>
+      </div>
+
+      <div class="grid-inputs">
+        <div class="field">
+          <label>Lokasi Folder ADB / Scrcpy</label>
+          <select id="adbMode" onchange="updateCommands()">
+            <option value="local">Di dalam C:\scrcpy (pakai .\adb)</option>
+            <option value="full">Dari folder lain / MCC (C:\scrcpy\adb.exe)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>ID Seri USB HP 1 (dari adb devices)</label>
+          <input type="text" id="serial1" placeholder="contoh: R58M1234ABC" oninput="updateCommands()" />
+        </div>
+        <div class="field">
+          <label>IP Wi-Fi HP 1 (dari ip route)</label>
+          <input type="text" id="ip1" value="192.168.18.87" oninput="updateCommands()" />
+        </div>
+        <div class="field">
+          <label>Port TCP/IP HP 1</label>
+          <input type="text" id="port1" value="5555" oninput="updateCommands()" />
+        </div>
+      </div>
+
+      <div class="hp2-box hidden" id="hp2Inputs">
+        <div class="grid-inputs">
+          <div class="field">
+            <label>ID Seri USB HP 2 (dari adb devices)</label>
+            <input type="text" id="serial2" value="4b8cc17" oninput="updateCommands()" />
+          </div>
+          <div class="field">
+            <label>IP Wi-Fi HP 2 (dari ip route)</label>
+            <input type="text" id="ip2" value="192.168.18.66" oninput="updateCommands()" />
+          </div>
+          <div class="field">
+            <label>Port TCP/IP HP 2 (bedakan agar rapi)</label>
+            <input type="text" id="port2" value="5556" oninput="updateCommands()" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 1 -->
+    <div class="step-card" id="card1">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 1 — PERSIAPAN DI HP</span>
+          <h2>Aktifkan Opsi Pengembang & USB Debugging</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card1', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        Lakukan ini pada HP yang baru pertama kali akan dikoneksikan ke laptop:
+        <br>1. Pastikan HP dan Laptop tersambung ke <strong>jaringan Wi-Fi yang sama</strong>.
+        <br>2. Buka <strong>Pengaturan &gt; Tentang ponsel &gt; Informasi perangkat lunak</strong>, ketuk <strong>Nomor versi (Build number)</strong> 7 kali hingga muncul tulisan <em>Mode pengembang telah diaktifkan</em>.
+        <br>3. Kembali ke <strong>Pengaturan &gt; Pilihan pengembang</strong>, aktifkan <strong>Debugging USB</strong>.
+        <br>4. Colokkan kabel USB ke laptop. Jika muncul pop-up <em>Izinkan debugging USB?</em> di layar HP, centang <strong>Selalu izinkan dari komputer ini</strong> lalu ketuk <strong>Izinkan</strong>.
+      </p>
+      <div class="verify-box">
+        <strong>Verifikasi:</strong> Pop-up RSA fingerprint sudah disetujui dan tidak muncul lagi saat kabel dicabut-pasang.
+      </div>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="step-card" id="card2">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 2 — CEK ID SERI PERANGKAT</span>
+          <h2>Buka PowerShell & Cek Daftar Perangkat USB</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card2', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        Buka folder <code>C:\scrcpy</code>, klik kanan area kosong lalu pilih <strong>Open in Terminal / PowerShell</strong> (atau gunakan perintah <code>cd C:\scrcpy</code>). Jalankan perintah berikut untuk melihat ID seri USB masing-masing HP:
+      </p>
+      <div class="cmd-box">
+        <pre id="cmdDevices"></pre>
+        <button class="copy-btn" onclick="copyCmd('cmdDevices', this)">Copy</button>
+      </div>
+      <div class="verify-box">
+        <strong>Verifikasi:</strong> Muncul kode seri perangkat dengan status <code>device</code> (bukan <code>unauthorized</code>). Salin kode seri tersebut ke kolom input <strong>ID Seri USB</strong> di bagian atas halaman ini agar perintah di bawah otomatis terisi!
+      </div>
+    </div>
+
+    <!-- STEP 3 -->
+    <div class="step-card" id="card3">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 3 — BACA ALAMAT IP ASLI HP</span>
+          <h2>Cek IP Wi-Fi HP Langsung via ADB</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card3', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        Jangan menebak IP dari scanner jaringan karena tabel ARP sering kosong. Baca IP asli langsung dari sistem Wi-Fi HP:
+      </p>
+      <div class="cmd-box">
+        <pre id="cmdIpRoute"></pre>
+        <button class="copy-btn" onclick="copyCmd('cmdIpRoute', this)">Copy</button>
+      </div>
+      <div class="verify-box">
+        <strong>Verifikasi:</strong> Muncul baris berakhiran <code>src 192.168.18.XX</code>. Masukkan angka IP tersebut ke kolom <strong>IP Wi-Fi HP</strong> di atas.
+      </div>
+    </div>
+
+    <!-- STEP 4 -->
+    <div class="step-card" id="card4">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 4 — BUKA PORT TCP/IP WIFI</span>
+          <h2>Aktifkan Mode ADB Nirkabel pada Port Tujuan</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card4', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        Saat kabel USB masih tercolok, buka port TCP/IP pada masing-masing HP. Jika memakai 2 HP, parameter <code>-s [ID_SERI]</code> wajib dipakai agar tidak muncul error <em>more than one device</em>:
+      </p>
+      <div class="cmd-box">
+        <pre id="cmdTcpip"></pre>
+        <button class="copy-btn" onclick="copyCmd('cmdTcpip', this)">Copy</button>
+      </div>
+      <div class="verify-box">
+        <strong>Verifikasi:</strong> Muncul pesan <code>restarting in TCP mode port: 5555</code> (dan <code>5556</code> untuk HP 2).
+      </div>
+    </div>
+
+    <!-- STEP 5 -->
+    <div class="step-card" id="card5">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 5 — CABUT KABEL & CONNECT WIFI</span>
+          <h2>Putuskan Kabel USB Lalu Sambungkan via IP</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card5', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        <strong>Cabut semua kabel USB dari HP</strong> terlebih dahulu, tunggu 2 detik, lalu jalankan perintah connect berikut:
+      </p>
+      <div class="cmd-box">
+        <pre id="cmdConnect"></pre>
+        <button class="copy-btn" onclick="copyCmd('cmdConnect', this)">Copy</button>
+      </div>
+      <div class="warn-note">
+        <strong>Penting:</strong> Jika kabel USB lupa dicabut, perintah <code>adb devices</code> akan menampilkan perangkat ganda (1 jalur USB dan 1 jalur IP Wi-Fi) yang bisa membuat aplikasi seperti <code>mcc.py</code> bingung memilih target.
+      </div>
+      <div class="verify-box" style="margin-top: 8px;">
+        <strong>Verifikasi:</strong> Muncul pesan <code>connected to [IP]:[PORT]</code>. Cek ulang dengan <code>adb devices</code> dan pastikan hanya baris IP:Port yang tersisa.
+      </div>
+    </div>
+
+    <!-- STEP 6 -->
+    <div class="step-card" id="card6">
+      <div class="step-header">
+        <div>
+          <span class="step-badge">LANGKAH 6 — JALANKAN SCRCPY / MCC.PY</span>
+          <h2>Kontrol Layar HP atau Jalankan Aplikasi Python</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" onchange="toggleDone('card6', this.checked)"> Selesai</label>
+      </div>
+      <p class="step-desc">
+        Setelah koneksi Wi-Fi aktif, kamu bisa langsung menjalankan <code>python mcc.py</code> atau membuka tampilan layar masing-masing HP di jendela terpisah dengan perintah ini:
+      </p>
+      <div class="cmd-box">
+        <pre id="cmdScrcpy"></pre>
+        <button class="copy-btn" onclick="copyCmd('cmdScrcpy', this)">Copy</button>
+      </div>
+      <div class="verify-box">
+        <strong>Verifikasi:</strong> Jendela layar HP terbuka di monitor PC tanpa kabel dan merespons klik mouse/keyboard.
+      </div>
+    </div>
+
+    <!-- TROUBLESHOOTING SECTION -->
+    <div class="faq-section">
+      <h2>Antisipasi & Solusi Error yang Sering Terjadi</h2>
+
+      <details open>
+        <summary>1. Error: "adb : The term 'adb' is not recognized..." di PowerShell</summary>
+        <p><strong>Penyebab:</strong> Windows PowerShell tidak mengeksekusi file program di folder aktif tanpa awalan <code>.\</code>, atau kamu sedang berada di folder lain (misalnya <code>E:\coding\py apps\mcc</code>).</p>
+        <p><strong>Solusi:</strong> Selalu tambahkan <code>.\adb</code> jika berada di dalam <code>C:\scrcpy</code>, atau tulis lokasi lengkapnya <code>C:\scrcpy\adb.exe</code> jika sedang berada di folder proyek Python.</p>
+      </details>
+
+      <details>
+        <summary>2. Error: "error: more than one device/emulator"</summary>
+        <p><strong>Penyebab:</strong> Ada lebih dari 1 HP yang sedang terdeteksi oleh ADB (misalnya 2 HP dicolok bersamaan, atau 1 HP USB + 1 sesi Wi-Fi lama masih aktif), sehingga ADB bingung perintahnya ditujukan ke HP yang mana.</p>
+        <p><strong>Solusi:</strong> Cek ID masing-masing dengan <code>.\adb devices</code>, lalu wajib selipkan <code>-s [ID_PERANGKAT]</code> sebelum perintah <code>shell</code> atau <code>tcpip</code>. Contoh: <code>.\adb -s 4b8cc17 tcpip 5556</code>.</p>
+      </details>
+
+      <details>
+        <summary>3. Error: "bad port number '[PORT]'" atau "cannot resolve host '192.168.18.XX'"</summary>
+        <p><strong>Penyebab:</strong> Teks contoh seperti <code>[IP]</code> atau <code>XX</code> ikut tersalin mentah-mentah tanpa diganti angka IP asli HP.</p>
+        <p><strong>Solusi:</strong> Gunakan generator input di bagian atas halaman ini—cukup ketik angka IP dari hasil <code>ip route</code> sekali saja, lalu klik tombol <strong>Copy</strong>.</p>
+      </details>
+
+      <details>
+        <summary>4. HP Tidak Muncul di Scanner Jaringan (ARP Table Kosong)</summary>
+        <p><strong>Penyebab:</strong> Aplikasi scanner yang mengandalkan cache ARP Windows tidak akan melihat HP jika PC belum pernah mengirim paket ping ke IP HP tersebut.</p>
+        <p><strong>Solusi:</strong> Ambil IP HP langsung dari jalur USB lewat perintah <code>.\adb shell ip route</code>. Jika terpaksa harus memindai jaringan, pancing ping subnet terlebih dahulu lewat PowerShell: <code>1..254 | ForEach-Object { Start-Process -WindowStyle Hidden ping "-n 1 -w 100 192.168.18.$_" }</code>.</p>
+      </details>
+
+      <details>
+        <summary>5. Koneksi Wi-Fi Terputus Setelah Beberapa Jam atau HP Restart</summary>
+        <p><strong>Penyebab:</strong> Android secara otomatis menutup port TCP/IP 5555/5556 demi keamanan setiap kali HP di-restart atau dimatikan. Jika HP tidak di-restart namun koneksi tidur saat layar mati, fitur hemat daya Wi-Fi memutus sesi sementara.</p>
+        <p><strong>Solusi:</strong> Jika HP <strong>tidak di-restart</strong>, cukup jalankan ulang perintah <code>connect</code> di Langkah 5 tanpa perlu mencolok kabel USB. Jika HP <strong>habis di-restart</strong>, ulangi dari Langkah 4 menggunakan kabel USB sebentar.</p>
+      </details>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 1;
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById('btnMode1').classList.toggle('active', mode === 1);
+      document.getElementById('btnMode2').classList.toggle('active', mode === 2);
+      document.getElementById('hp2Inputs').classList.toggle('hidden', mode === 1);
+      updateCommands();
+    }
+
+    function updateCommands() {
+      const adbMode = document.getElementById('adbMode').value;
+      const adbCmd = adbMode === 'local' ? '.\\adb' : 'C:\\scrcpy\\adb.exe';
+      const scrcpyCmd = adbMode === 'local' ? '.\\scrcpy' : 'C:\\scrcpy\\scrcpy.exe';
+
+      const s1 = document.getElementById('serial1').value.trim();
+      const ip1 = document.getElementById('ip1').value.trim() || '192.168.18.87';
+      const port1 = document.getElementById('port1').value.trim() || '5555';
+
+      const s2 = document.getElementById('serial2').value.trim() || '4b8cc17';
+      const ip2 = document.getElementById('ip2').value.trim() || '192.168.18.66';
+      const port2 = document.getElementById('port2').value.trim() || '5556';
+
+      // Step 2: devices
+      document.getElementById('cmdDevices').textContent = `${adbCmd} devices`;
+
+      // Step 3: ip route
+      if (currentMode === 1) {
+        const flag1 = s1 ? `-s ${s1} ` : '';
+        document.getElementById('cmdIpRoute').textContent = `${adbCmd} ${flag1}shell ip route`;
+      } else {
+        const flag1 = s1 ? `-s ${s1} ` : '-s [ID_HP1] ';
+        document.getElementById('cmdIpRoute').textContent =
+          `# Cek IP HP 1:\n${adbCmd} ${flag1}shell ip route\n\n# Cek IP HP 2:\n${adbCmd} -s ${s2} shell ip route`;
+      }
+
+      // Step 4: tcpip
+      if (currentMode === 1) {
+        const flag1 = s1 ? `-s ${s1} ` : '';
+        document.getElementById('cmdTcpip').textContent = `${adbCmd} ${flag1}tcpip ${port1}`;
+      } else {
+        const flag1 = s1 ? `-s ${s1} ` : '-s [ID_HP1] ';
+        document.getElementById('cmdTcpip').textContent =
+          `# Buka port HP 1:\n${adbCmd} ${flag1}tcpip ${port1}\n\n# Buka port HP 2:\n${adbCmd} -s ${s2} tcpip ${port2}`;
+      }
+
+      // Step 5: connect
+      if (currentMode === 1) {
+        document.getElementById('cmdConnect').textContent =
+          `${adbCmd} connect ${ip1}:${port1}\n${adbCmd} devices`;
+      } else {
+        document.getElementById('cmdConnect').textContent =
+          `${adbCmd} connect ${ip1}:${port1}\n${adbCmd} connect ${ip2}:${port2}\n${adbCmd} devices`;
+      }
+
+      // Step 6: scrcpy
+      if (currentMode === 1) {
+        document.getElementById('cmdScrcpy').textContent =
+          `${scrcpyCmd} -s ${ip1}:${port1}`;
+      } else {
+        document.getElementById('cmdScrcpy').textContent =
+          `# Jalankan di Jendela PowerShell 1 (HP 1):\n${scrcpyCmd} -s ${ip1}:${port1}\n\n# Jalankan di Jendela PowerShell 2 (HP 2):\n${scrcpyCmd} -s ${ip2}:${port2}`;
+      }
+    }
+
+    function copyCmd(elementId, btn) {
+      const rawText = document.getElementById(elementId).textContent;
+      // Bersihkan baris komentar (# ...) saat menyalin agar langsung siap paste di PowerShell
+      const cleanLines = rawText
+        .split('\n')
+        .filter(line => !line.trim().startsWith('#') && line.trim() !== '')
+        .join('\n');
+
+      navigator.clipboard.writeText(cleanLines).then(() => {
+        const oldText = btn.textContent;
+        btn.textContent = 'Tersalin!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = oldText;
+          btn.classList.remove('copied');
+        }, 1500);
+      });
+    }
+
+    function toggleDone(cardId, isChecked) {
+      document.getElementById(cardId).classList.toggle('done', isChecked);
+    }
+
+    // Inisialisasi awal
+    updateCommands();
+  </script>
+</body>
+</html>
